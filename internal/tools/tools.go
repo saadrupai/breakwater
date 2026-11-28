@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/saadrupai/breakwater/internal/inventory"
+	"github.com/saadrupai/breakwater/internal/license"
 	"github.com/saadrupai/breakwater/internal/mcp"
 	"github.com/saadrupai/breakwater/internal/mutate"
 	"github.com/saadrupai/breakwater/internal/risk"
@@ -20,10 +21,23 @@ import (
 
 // Config binds the tools to a workspace.
 type Config struct {
-	Root   string
-	Churn  risk.ChurnFunc
-	Runner run.Runner
-	Now    func() time.Time
+	Root    string
+	Churn   risk.ChurnFunc
+	Runner  run.Runner
+	Now     func() time.Time
+	License func() license.Status // nil means no license (free plan)
+}
+
+// pro returns an error unless a valid Pro or Team license is installed.
+func (c Config) pro(feature string) error {
+	s := license.Status{Plan: license.Free}
+	if c.License != nil {
+		s = c.License()
+	}
+	if s.Pro() {
+		return nil
+	}
+	return license.ErrPro(feature, s)
 }
 
 func obj(props map[string]any, required ...string) map[string]any {
@@ -263,7 +277,7 @@ func All(c Config) []mcp.Tool {
 		},
 		{
 			Name:        "qa_test_plan",
-			Description: "Everything needed to write good tests for one source file: its project, stack, test framework and command, measured line coverage with the exact lines no test runs (with their code), the functions in the file, existing tests to follow for style, where a new test file should go, and why the file is risky. Read-only unless run is true (then the project's tests run first to get fresh coverage).",
+			Description: "(Pro) Everything needed to write good tests for one source file: its project, stack, test framework and command, measured line coverage with the exact lines no test runs (with their code), the functions in the file, existing tests to follow for style, where a new test file should go, and why the file is risky. Read-only unless run is true (then the project's tests run first to get fresh coverage).",
 			InputSchema: obj(map[string]any{
 				"file": str("Source file, relative to the workspace root."),
 				"run":  map[string]any{"type": "boolean", "description": "Run the project's tests first for fresh coverage (executes project code). Default false: use the newest existing coverage report."},
@@ -277,6 +291,9 @@ func All(c Config) []mcp.Tool {
 				if err != nil {
 					return "", err
 				}
+				if err := c.pro("qa_test_plan"); err != nil {
+					return "", err
+				}
 				res, inv, f, err := locate(c, a.File, a.Run)
 				if err != nil {
 					return "", err
@@ -286,7 +303,7 @@ func All(c Config) []mcp.Tool {
 		},
 		{
 			Name:        "qa_mutate",
-			Description: "Mutation testing for one source file, in any language: plants one small bug at a time (== to !=, < to <=, + to -, && to ||, true to false) in a temporary copy of the project, runs the tests, and lists the bugs the tests did NOT catch, with line and code, so you know exactly which test to add. Never changes the user's files, but it executes the project's tests many times. Mutates only lines tests execute when coverage is known.",
+			Description: "(Pro) Mutation testing for one source file, in any language: plants one small bug at a time (== to !=, < to <=, + to -, && to ||, true to false) in a temporary copy of the project, runs the tests, and lists the bugs the tests did NOT catch, with line and code, so you know exactly which test to add. Never changes the user's files, but it executes the project's tests many times. Mutates only lines tests execute when coverage is known.",
 			InputSchema: obj(map[string]any{
 				"file":  str("Source file, relative to the workspace root."),
 				"limit": num("Maximum mutants to try (default 25, max 200). Spread evenly across the file."),
@@ -298,6 +315,9 @@ func All(c Config) []mcp.Tool {
 					Limit int    `json:"limit"`
 				}](raw)
 				if err != nil {
+					return "", err
+				}
+				if err := c.pro("qa_mutate"); err != nil {
 					return "", err
 				}
 				// run the tests first: fresh coverage says which lines the tests execute

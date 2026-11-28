@@ -26,6 +26,10 @@ Paid "senior QA" product by the owner of Pointbreak. Last updated 2026-11-28: ph
 | `hooks/hooks.json`, `scripts/hook.sh`, `breakwater hook pre-write` | Asks before writing any test file (`inventory.LooksLikeTest`). Script never blocks (always exit 0). |
 | `testdata/polyglot` | Fixture: Go + Node + Python, openapi + proto, compose, CI, node_modules, generated file |
 
+## License keys
+- `internal/license`: `BW1.<claims>.<sig>`, Ed25519, offline. Public key embedded in `pubkey.go`. Free = scan/risks/untested/run; Pro/Team gates qa_test_plan, qa_mutate (and phase 3 probe/env tools).
+- Issuer: `go build -o bin/bw-license ./cmd/bw-license`; `bw-license issue -sub EMAIL -plan pro|team -seats N -days N -notes PADDLE_ORDER`. Private key: `~/.config/breakwater-issuer/ed25519.key` (0600). NEVER commit, print or move it; the owner must back it up offline. Losing it means existing keys can't be renewed with the same public key.
+
 ## Verified
 - `go vet`, `go test ./...` (10 packages) pass.
 - Real runs: Pointbreak (56 tests, 71.1% coverage), stripe-usage-billing (11 tests, 45.9%), the demos folder (6 repos, 3 stacks, 0.13 s), Go stdlib (8,079 files, 13 s, 12 MB).

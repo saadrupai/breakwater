@@ -86,6 +86,17 @@ It skips dependencies, build output and anything your `.gitignore` excludes, gen
 5. Playwright end-to-end, bug reports with repro steps, release sign-off
 
 
+## Plans and license keys
+
+Free: scan, risk map, coverage, test runs. Pro/Team: `qa_test_plan`, `qa_mutate` and the API testing tools.
+
+```
+breakwater license status
+breakwater license activate BW1.xxxxx      # or set BREAKWATER_LICENSE
+```
+
+Keys are Ed25519-signed and checked offline; the binary holds only the public key. The owner issues keys with `bw-license` (not shipped) and a private key kept outside the repository.
+
 ## License
 
 Proprietary. All rights reserved. See LICENSE.

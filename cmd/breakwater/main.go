@@ -10,8 +10,10 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/saadrupai/breakwater/internal/inventory"
+	"github.com/saadrupai/breakwater/internal/license"
 	"github.com/saadrupai/breakwater/internal/mcp"
 	"github.com/saadrupai/breakwater/internal/risk"
 	"github.com/saadrupai/breakwater/internal/run"
@@ -40,6 +42,8 @@ func cli(args []string, stdout, stderr io.Writer) int {
 		return mcpCmd(args[1:], os.Stdin, stdout, stderr)
 	case "hook":
 		return hookCmd(args[1:], os.Stdin, stdout)
+	case "license":
+		return licenseCmd(args[1:], stdout, stderr)
 	case "help", "--help", "-h":
 		usage(stdout)
 		return 0
@@ -55,6 +59,7 @@ func usage(w io.Writer) {
 Usage:
   breakwater scan [dir] [flags]   scan a workspace (default: current folder) and print a QA report
   breakwater mcp [--workspace DIR] run as an MCP server over stdio (for Claude Code, Cursor, …)
+  breakwater license [status|activate KEY|deactivate]
   breakwater version
 
 Flags for scan:
@@ -143,7 +148,8 @@ func mcpCmd(args []string, in io.Reader, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "breakwater: workspace %s is not a folder\n", abs)
 		return 2
 	}
-	srv := mcp.NewServer("breakwater", version, instructions, tools.All(tools.Config{Root: abs, Churn: risk.GitChurn, Runner: run.Runner{Exec: run.RealExec}}))
+	srv := mcp.NewServer("breakwater", version, instructions, tools.All(tools.Config{Root: abs, Churn: risk.GitChurn, Runner: run.Runner{Exec: run.RealExec},
+		License: func() license.Status { return license.Current(time.Now()) }}))
 	if err := srv.Serve(in, stdout); err != nil {
 		fmt.Fprintln(stderr, "breakwater:", err)
 		return 1
@@ -190,4 +196,46 @@ func hookCmd(args []string, in io.Reader, stdout io.Writer) int {
 	}}
 	_ = json.NewEncoder(stdout).Encode(out)
 	return 0
+}
+
+func licenseCmd(args []string, stdout, stderr io.Writer) int {
+	action := "status"
+	if len(args) > 0 {
+		action = args[0]
+	}
+	switch action {
+	case "status":
+		st := license.Current(time.Now())
+		if st.Pro() {
+			c := st.Claims
+			fmt.Fprintf(stdout, "Breakwater %s · %s · %d seat(s) · valid through %s\n", c.Plan, c.Subject, c.Seats, c.Expires)
+			return 0
+		}
+		fmt.Fprintln(stdout, "Breakwater free plan: scan, risk map, coverage and test runs. Pro adds test plans, mutation testing and API testing.")
+		if st.Problem != "" {
+			fmt.Fprintf(stdout, "License found in %s but not usable: %s\n", st.Source, st.Problem)
+		}
+		return 0
+	case "activate":
+		if len(args) < 2 {
+			fmt.Fprintln(stderr, "usage: breakwater license activate KEY")
+			return 2
+		}
+		c, err := license.Activate(args[1], time.Now())
+		if err != nil {
+			fmt.Fprintln(stderr, "breakwater:", err)
+			return 1
+		}
+		fmt.Fprintf(stdout, "Activated Breakwater %s for %s, valid through %s (saved to %s)\n", c.Plan, c.Subject, c.Expires, license.File())
+		return 0
+	case "deactivate":
+		if err := os.Remove(license.File()); err != nil && !os.IsNotExist(err) {
+			fmt.Fprintln(stderr, "breakwater:", err)
+			return 1
+		}
+		fmt.Fprintln(stdout, "License removed from this machine.")
+		return 0
+	}
+	fmt.Fprintf(stderr, "breakwater: unknown license command %q\n", action)
+	return 2
 }

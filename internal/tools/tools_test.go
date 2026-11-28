@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/saadrupai/breakwater/internal/license"
 	"github.com/saadrupai/breakwater/internal/mcp"
 	"github.com/saadrupai/breakwater/internal/run"
 )
@@ -136,7 +137,8 @@ func TestTestPlanAndMutateOnRealGo(t *testing.T) {
 	write("go.mod", "module shop\n\ngo 1.23\n")
 	write("cart/cart.go", "package cart\n\n// Total sums prices in cents.\nfunc Total(prices []int) int {\n\tt := 0\n\tfor _, p := range prices {\n\t\tt = t + p\n\t}\n\treturn t\n}\n\n// Free reports whether shipping is free.\nfunc Free(total int) bool {\n\treturn total >= 5000\n}\n")
 	write("cart/cart_test.go", "package cart\n\nimport \"testing\"\n\nfunc TestTotal(t *testing.T) {\n\tif Total([]int{100, 250}) != 350 {\n\t\tt.Fatal(\"total\")\n\t}\n}\n")
-	cfg := Config{Root: root, Runner: run.Runner{Exec: run.RealExec, TempDir: t.TempDir()}}
+	cfg := Config{Root: root, Runner: run.Runner{Exec: run.RealExec, TempDir: t.TempDir()},
+		License: func() license.Status { return license.Status{Plan: license.Pro} }}
 	tools := map[string]mcp.Tool{}
 	for _, tl := range All(cfg) {
 		tools[tl.Name] = tl
@@ -165,5 +167,22 @@ func TestTestPlanAndMutateOnRealGo(t *testing.T) {
 	}
 	if _, err := call(t, tools["qa_mutate"], `{"file": "../etc/passwd"}`); err == nil {
 		t.Error("paths outside the workspace must be refused")
+	}
+}
+
+func TestProToolsNeedALicense(t *testing.T) {
+	var execs []string
+	tools := fixtureTools(t, &execs) // no license configured
+	for _, name := range []string{"qa_test_plan", "qa_mutate"} {
+		_, err := call(t, tools[name], `{"file": "orders-svc/internal/payment/charge.go"}`)
+		if err == nil || !strings.Contains(err.Error(), "Breakwater Pro feature") || !strings.Contains(err.Error(), "license activate") {
+			t.Errorf("%s without a license: %v", name, err)
+		}
+	}
+	if len(execs) != 0 {
+		t.Errorf("a refused Pro call must not run anything: %v", execs)
+	}
+	if _, err := call(t, tools["qa_scan"], `{}`); err != nil {
+		t.Errorf("free tools work without a license: %v", err)
 	}
 }
