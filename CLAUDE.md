@@ -1,0 +1,31 @@
+# Breakwater — handoff notes for any AI agent
+
+Paid "senior QA" product by the owner of Pointbreak. Last updated 2026-11-28: phase 1 done locally.
+
+## Hard rules
+- **Private and paid.** Proprietary license. Never push, publish, list or share without the owner's explicit OK for that step. No public GitHub repo.
+- No Claude/AI attribution in commits.
+- Go standard library only.
+- Read-only by default. Only `--run` executes project code (the project's own test suites).
+- Don't claim numbers we haven't measured.
+
+## Layout
+| Path | What |
+|---|---|
+| `cmd/breakwater` | CLI: `scan [dir] [--run] [--json] [--top N] [--out FILE]`, `version` |
+| `internal/detect` | Find projects (go/node/python/java/php/ruby), test frameworks, specs (OpenAPI/proto), compose, CI. Respects .gitignore (`git ls-files -o -i --exclude-standard --directory`, per nested repo; `IgnoredFunc` swappable). Skips Go modules under `_` dirs. |
+| `internal/inventory` | Source vs test files per project; tested = name match, import match (JS relative imports, Python module imports; `import type` ignored), Go package-level. Skips generated/decl files. |
+| `internal/risk` | Score = log2(lines)·10 × (1+churn/5) × test factor (none 1, package .4, direct .25) × (1+.5·areas). Areas: money/auth/data/concurrency, whole-word regex on camelCase-split path-inside-project + code. High = untested+sensitive or score ≥100; medium = untested or ≥40. Churn via `git log` (90 days). |
+| `internal/run` | `--run`: Go `go test -json -cover` (per test + avg package coverage), pytest JUnit XML, npm test exit code. Injectable `Exec`. |
+| `internal/report` | Report struct, findings, Markdown + JSON. Projects with no files are hidden. |
+| `testdata/polyglot` | Fixture: Go + Node + Python, openapi + proto, compose, CI, node_modules, generated file |
+
+## Verified
+- `go vet`, `go test ./...` (6 packages) pass.
+- Real runs: Pointbreak (56 tests, 71.1% coverage), stripe-usage-billing (11 tests, 45.9%), the demos folder (6 repos, 3 stacks, 0.13 s), Go stdlib (8,079 files, 13 s, 12 MB).
+
+## Next
+1. MCP server + Claude Code plugin (reuse Pointbreak's stdlib MCP server, owner's own MIT code).
+2. Phase 2: test generation for risky/changed files + mutation testing (go-mutesting / Stryker / mutmut / PIT) to keep only tests that catch planted bugs; per-file approval hook.
+3. Before selling: confirm a payment provider that pays out to Bangladesh (Payoneer route).
+4. Possible: per-language risk keyword tuning; skip comments/strings for areas.
