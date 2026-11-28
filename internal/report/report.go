@@ -14,6 +14,16 @@ import (
 	"github.com/saadrupai/breakwater/internal/run"
 )
 
+// APICoverage says how many operations in one contract the tests call.
+type APICoverage struct {
+	Spec     string   `json:"spec"`
+	Tested   int      `json:"tested"`
+	Total    int      `json:"total"`
+	Percent  float64  `json:"percent"`
+	Untested []string `json:"untested,omitempty"` // "POST /orders" or "pkg.Service/Method"
+	Error    string   `json:"error,omitempty"`
+}
+
 // ProjectSummary is one row of the overview.
 type ProjectSummary struct {
 	detect.Project
@@ -45,10 +55,11 @@ type Report struct {
 	Compose   []string         `json:"compose"`
 	CI        []string         `json:"ci"`
 	Findings  []string         `json:"findings"`
+	API       []APICoverage    `json:"api,omitempty"`
 }
 
 // Build assembles a report. results may be nil (tests were not run).
-func Build(ws *detect.Workspace, invs []inventory.Inventory, risks []risk.Item, results map[string]run.Result, covs map[string]*Coverage, now time.Time) *Report {
+func Build(ws *detect.Workspace, invs []inventory.Inventory, risks []risk.Item, results map[string]run.Result, covs map[string]*Coverage, apiCoverage []APICoverage, now time.Time) *Report {
 	r := &Report{Root: ws.Root, Generated: now.Format("2006-01-02 15:04"), Risks: risks, Specs: ws.Specs, Compose: ws.Compose, CI: ws.CI}
 	for _, inv := range invs {
 		if len(inv.Sources) == 0 && len(inv.TestFiles) == 0 {
@@ -66,6 +77,7 @@ func Build(ws *detect.Workspace, invs []inventory.Inventory, risks []risk.Item, 
 		s.Coverage = covs[inv.Project.Path]
 		r.Projects = append(r.Projects, s)
 	}
+	r.API = apiCoverage
 	r.Findings = findings(r)
 	return r
 }
@@ -124,7 +136,12 @@ func findings(r *Report) []string {
 			out = append(out, fmt.Sprintf("%s has no test command (e.g. a \"test\" script), so CI can't run its tests.", label(p)))
 		}
 	}
-	if len(r.Specs) > 0 {
+	for _, a := range r.API {
+		if a.Error == "" && a.Total > 0 && a.Tested < a.Total {
+			out = append(out, fmt.Sprintf("%s: %d of %d API operations have no test (%s). qa_api lists them; qa_api_probe can test them against a running server.", a.Spec, a.Total-a.Tested, a.Total, strings.Join(first(a.Untested, 3), ", ")))
+		}
+	}
+	if len(r.API) == 0 && len(r.Specs) > 0 {
 		anyAPI := false
 		for _, p := range r.Projects {
 			anyAPI = anyAPI || p.APITests
@@ -190,6 +207,17 @@ func (r *Report) Markdown(top int) string {
 	}
 	if n == 0 {
 		b.WriteString("| | No source files found | | | |\n")
+	}
+
+	if len(r.API) > 0 {
+		b.WriteString("\n## API coverage\n\nOperations in each contract that some test calls (by path and method, or RPC name).\n\n| Spec | Tested | Untested examples |\n|---|---|---|\n")
+		for _, a := range r.API {
+			if a.Error != "" {
+				fmt.Fprintf(&b, "| `%s` | could not read | %s |\n", a.Spec, a.Error)
+				continue
+			}
+			fmt.Fprintf(&b, "| `%s` | %d of %d (%.0f%%) | %s |\n", a.Spec, a.Tested, a.Total, a.Percent, strings.Join(first(a.Untested, 4), ", "))
+		}
 	}
 
 	for _, sec := range []struct {

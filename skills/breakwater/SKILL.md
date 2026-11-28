@@ -16,6 +16,9 @@ Tools (all read-only except `qa_run_tests`):
 | `qa_run_tests` | Execute test suites (only when the user wants tests run) |
 | `qa_test_plan` | Before writing tests for a file: uncovered lines, functions, existing tests, where new tests go |
 | `qa_mutate` | After writing tests: plants bugs in a temp copy and lists the ones tests miss |
+| `qa_api` | Which API operations (OpenAPI/Swagger/proto) tests cover; generated cases |
+| `qa_env` | Start/stop a throwaway docker-compose environment |
+| `qa_api_probe` | Test a running local server against its contract |
 
 Rules:
 1. Start with `qa_scan` unless the question is narrow.
@@ -24,3 +27,4 @@ Rules:
 4. When writing tests, start from `qa_risks` level high, call `qa_test_plan`, follow the project's existing test style and framework, and show each new test file for approval before writing it (a hook enforces this).
 5. Prove the tests with `qa_mutate`; add a test for every surviving mutant or explain why it is equivalent.
 6. If a test exposes a real bug in the code, report it; don't change the code to make the test pass.
+7. For APIs, prefer a throwaway environment from `qa_env` and always tear it down. Only send writes (`allow_writes`) against it or with the user's OK.

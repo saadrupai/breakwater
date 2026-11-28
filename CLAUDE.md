@@ -24,6 +24,10 @@ Paid "senior QA" product by the owner of Pointbreak. Last updated 2026-11-28: ph
 | `internal/report` | Report struct, findings, Markdown + JSON. Projects with no files are hidden. |
 | `internal/mutate` | Language-agnostic mutation testing: operators with spaces/word boundaries, skips comments/strings/generics; copies the project to temp (deps symlinked, build dirs skipped), baseline must pass, per-mutant timeout 3×baseline+10s; compile errors = invalid. |
 | `hooks/hooks.json`, `scripts/hook.sh`, `breakwater hook pre-write` | Asks before writing any test file (`inventory.LooksLikeTest`). Script never blocks (always exit 0). |
+| `internal/yamlite` | Minimal YAML (block/flow/quoted/block scalars; no anchors/tags/multi-doc) for specs. |
+| `internal/apispec` | OpenAPI 3 / Swagger 2 / proto → operations; local $ref, allOf merge, oneOf first, 3.1 nullable. |
+| `internal/apitest` | Measure (API coverage by path regex + method within 3 lines; gRPC by name), Generate (cases), Probe (localhost only, safe-by-default, dropped connection = crash, response schema check). |
+| `internal/env` | compose up/down under `breakwater-<hex>`, `ps --format json` ports, waits for HTTP readiness (skips DB ports), Down refuses other names. `BREAKWATER_DOCKER_TESTS=1` runs the real nginx test. |
 | `testdata/polyglot` | Fixture: Go + Node + Python, openapi + proto, compose, CI, node_modules, generated file |
 
 ## License keys
@@ -36,6 +40,6 @@ Paid "senior QA" product by the owner of Pointbreak. Last updated 2026-11-28: ph
 
 ## Next
 1. Live-verified 2026-11-29 in official Docker images: rust, elixir, cpp, java/maven, ruby, php, dart, dotnet, swift (harness in the job tmp, not committed). Not yet live: Gradle, Kotlin, Scala/sbt, Flutter, jest/vitest coverage paths.
-2. Phase 2 done: qa_test_plan, qa_mutate, /qa-tests, pre-write hook. Next phase 3: API tests from OpenAPI/proto, compose environments.
+2. Phase 2 and 3 done (phase 3: qa_api, qa_api_probe, qa_env, /qa-api). Next phase 4: contract tests between services; run only the tests a change affects.
 3. Before selling: confirm a payment provider that pays out to Bangladesh (Payoneer route).
 4. Possible: per-language risk keyword tuning; skip comments/strings for areas.

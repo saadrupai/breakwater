@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/saadrupai/breakwater/internal/apispec"
+	"github.com/saadrupai/breakwater/internal/apitest"
 	"github.com/saadrupai/breakwater/internal/coverage"
 	"github.com/saadrupai/breakwater/internal/detect"
 	"github.com/saadrupai/breakwater/internal/inventory"
@@ -69,7 +71,46 @@ func Do(o Options) (*Result, error) {
 	}
 	covs := attachCoverage(ws, invs, results, now())
 	risks := risk.Rank(ws.Root, invs, o.Churn)
-	return &Result{Workspace: ws, Inventories: invs, Report: report.Build(ws, invs, risks, results, covs, now())}, nil
+	return &Result{Workspace: ws, Inventories: invs, Report: report.Build(ws, invs, risks, results, covs, APICoverage(ws, invs), now())}, nil
+}
+
+// AllTestFiles lists every test file in the workspace.
+func AllTestFiles(invs []inventory.Inventory) []string {
+	var out []string
+	for _, inv := range invs {
+		out = append(out, inv.TestFiles...)
+	}
+	return out
+}
+
+// APICoverage measures, for every contract in the workspace, which operations tests call.
+func APICoverage(ws *detect.Workspace, invs []inventory.Inventory) []report.APICoverage {
+	tests := AllTestFiles(invs)
+	var out []report.APICoverage
+	for _, f := range ws.Specs {
+		s, err := apispec.Load(filepath.Join(ws.Root, filepath.FromSlash(f)))
+		if err != nil {
+			out = append(out, report.APICoverage{Spec: f, Error: err.Error()})
+			continue
+		}
+		s.File = f
+		c := apitest.Measure(ws.Root, s, tests)
+		a := report.APICoverage{Spec: f, Tested: c.Tested, Total: c.Total, Percent: c.Percent}
+		for _, u := range apitest.UntestedFirst(c.Uses) {
+			if !u.Tested {
+				a.Untested = append(a.Untested, opName(u.Op))
+			}
+		}
+		out = append(out, a)
+	}
+	return out
+}
+
+func opName(op apispec.Operation) string {
+	if op.Kind == "grpc" {
+		return op.Path
+	}
+	return op.Method + " " + op.Path
 }
 
 // attachCoverage puts measured coverage on each source file: from this run if tests were run,

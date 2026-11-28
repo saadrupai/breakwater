@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/saadrupai/breakwater/internal/env"
 	"github.com/saadrupai/breakwater/internal/inventory"
 	"github.com/saadrupai/breakwater/internal/license"
 	"github.com/saadrupai/breakwater/internal/mcp"
@@ -149,7 +150,7 @@ func mcpCmd(args []string, in io.Reader, stdout, stderr io.Writer) int {
 		return 2
 	}
 	srv := mcp.NewServer("breakwater", version, instructions, tools.All(tools.Config{Root: abs, Churn: risk.GitChurn, Runner: run.Runner{Exec: run.RealExec},
-		License: func() license.Status { return license.Current(time.Now()) }}))
+		License: func() license.Status { return license.Current(time.Now()) }, Env: &env.Manager{Exec: run.RealExec}}))
 	if err := srv.Serve(in, stdout); err != nil {
 		fmt.Fprintln(stderr, "breakwater:", err)
 		return 1
@@ -159,6 +160,7 @@ func mcpCmd(args []string, in io.Reader, stdout, stderr io.Writer) int {
 
 const instructions = "Breakwater is a senior QA for this workspace. Start with qa_scan for the overview, " +
 	"use qa_risks and qa_untested to decide what to test first, qa_test_plan before writing tests for a file, and qa_mutate afterwards to prove the tests catch bugs. " +
+	"For APIs: qa_api shows which endpoints are tested, qa_env starts a throwaway environment, qa_api_probe tests a running local server against its contract. " +
 	"qa_run_tests, qa_mutate and qa_test_plan with run=true execute project code: use them when the user wants tests run. " +
 	"Breakwater never changes the user's files; show every test file to the user before writing it."
 

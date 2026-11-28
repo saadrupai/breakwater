@@ -10,6 +10,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/saadrupai/breakwater/internal/apispec"
+	"github.com/saadrupai/breakwater/internal/apitest"
+	"github.com/saadrupai/breakwater/internal/env"
 	"github.com/saadrupai/breakwater/internal/inventory"
 	"github.com/saadrupai/breakwater/internal/license"
 	"github.com/saadrupai/breakwater/internal/mcp"
@@ -26,6 +29,7 @@ type Config struct {
 	Runner  run.Runner
 	Now     func() time.Time
 	License func() license.Status // nil means no license (free plan)
+	Env     *env.Manager          // nil disables qa_env
 }
 
 // pro returns an error unless a valid Pro or Team license is installed.
@@ -80,7 +84,7 @@ func All(c Config) []mcp.Tool {
 	}
 	ann := func(title string, a mcp.Annotations) mcp.Annotations { a.Title = title; return a }
 
-	return []mcp.Tool{
+	tools := []mcp.Tool{
 		{
 			Name:        "qa_scan",
 			Description: "Read-only QA scan of the workspace (or a folder in it): every project with its stack and test framework, how much code has tests, measured line coverage from existing coverage reports (any language), findings (untested high-risk code, missing API or contract tests, no CI), the riskiest files with reasons, API specs, docker-compose environments and CI. Returns a Markdown report. Does not run any tests; use qa_run_tests for that.",
@@ -337,6 +341,278 @@ func All(c Config) []mcp.Tool {
 			},
 		},
 	}
+	return append(tools, apiTools(c)...)
+}
+
+// apiTools are the phase 3 tools: API coverage, probing a running server, throwaway environments.
+func apiTools(c Config) []mcp.Tool {
+	ann := func(title string, a mcp.Annotations) mcp.Annotations { a.Title = title; return a }
+	return []mcp.Tool{
+		{
+			Name:        "qa_api",
+			Description: "API coverage from the workspace's contracts (OpenAPI 3, Swagger 2, gRPC .proto): which endpoints or RPCs some test calls and which none do. With cases=true, also lists the test cases Breakwater would send for a spec (valid request, missing required fields, wrong types, out-of-range values, bad enums, unknown ids, no credentials) with the status each should get. Read-only.",
+			InputSchema: obj(map[string]any{
+				"spec":      str("Contract file relative to the workspace. Omit to cover every contract."),
+				"cases":     map[string]any{"type": "boolean", "description": "Also list generated test cases (needs spec when there are several)."},
+				"operation": str("Only cases for this operation, e.g. \"POST /orders\"."),
+			}),
+			Annotations: ann("API coverage", readOnly),
+			Handler: func(raw json.RawMessage) (string, error) {
+				a, err := decode[struct {
+					Spec      string `json:"spec"`
+					Cases     bool   `json:"cases"`
+					Operation string `json:"operation"`
+				}](raw)
+				if err != nil {
+					return "", err
+				}
+				res, err := scan.Do(scan.Options{Dir: c.Root, Now: c.Now})
+				if err != nil {
+					return "", err
+				}
+				specs, err := pickSpecs(c.Root, res, a.Spec)
+				if err != nil {
+					return "", err
+				}
+				var b strings.Builder
+				for _, s := range specs {
+					cov := apitest.Measure(c.Root, s, scan.AllTestFiles(res.Inventories))
+					fmt.Fprintf(&b, "## %s (%s): %d of %d operations tested (%.0f%%)\n", s.File, s.Format, cov.Tested, cov.Total, cov.Percent)
+					for _, u := range apitest.UntestedFirst(cov.Uses) {
+						mark := "✗ untested"
+						if u.Tested {
+							mark = "✓ " + strings.Join(firstN(u.Where, 2), ", ")
+						}
+						fmt.Fprintf(&b, "- %s %s\n", opLabel(u.Op), mark)
+					}
+					if a.Cases {
+						cases := apitest.Generate(s, apitest.Options{})
+						fmt.Fprintf(&b, "\nGenerated cases:\n")
+						n := 0
+						for _, cs := range cases {
+							if a.Operation != "" && !strings.EqualFold(cs.Op, a.Operation) {
+								continue
+							}
+							n++
+							line := fmt.Sprintf("- %s · %s (%s) → expect %s", cs.Op, cs.Kind, cs.Detail, cs.Expect)
+							if cs.Body != nil {
+								body, _ := json.Marshal(cs.Body)
+								line += " · body " + string(body)
+							}
+							if cs.Skip != "" {
+								line += " · skipped: " + cs.Skip
+							}
+							b.WriteString(line + "\n")
+						}
+						if n == 0 {
+							b.WriteString("(no cases: gRPC contracts and unknown operations have none)\n")
+						}
+					}
+					b.WriteString("\n")
+				}
+				return strings.TrimRight(b.String(), "\n"), nil
+			},
+		},
+		{
+			Name:        "qa_api_probe",
+			Description: "(Pro) Test a RUNNING local server against its OpenAPI/Swagger contract: sends the generated cases and reports wrong status codes, server errors (5xx) and responses that don't match the schema. Only local addresses (localhost, 127.0.0.1, ::1) are allowed. By default only requests that can't change data are sent; allow_writes also sends POST happy paths (use a throwaway environment from qa_env). PUT/PATCH/DELETE are only sent with invalid input or unknown ids.",
+			InputSchema: obj(map[string]any{
+				"spec":         str("Contract file relative to the workspace. Optional when there is only one."),
+				"base_url":     str("Where the server listens, e.g. http://localhost:8080 (include any path prefix the contract's paths don't have)."),
+				"allow_writes": map[string]any{"type": "boolean", "description": "Also send requests that create data (POST happy paths). Default false."},
+				"ids":          map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}, "description": "Known values for path parameters so happy paths can run, e.g. {\"id\": \"42\"}."},
+				"auth":         str("Authorization header for authenticated requests, e.g. \"Bearer <token for the local app>\". Never shown in output."),
+				"operation":    str("Only this operation, e.g. \"POST /orders\"."),
+			}, "base_url"),
+			Annotations: ann("Probe a local API", mcp.Annotations{ReadOnlyHint: false, DestructiveHint: false, IdempotentHint: false, OpenWorldHint: false}),
+			Handler: func(raw json.RawMessage) (string, error) {
+				a, err := decode[struct {
+					Spec        string            `json:"spec"`
+					BaseURL     string            `json:"base_url"`
+					AllowWrites bool              `json:"allow_writes"`
+					IDs         map[string]string `json:"ids"`
+					Auth        string            `json:"auth"`
+					Operation   string            `json:"operation"`
+				}](raw)
+				if err != nil {
+					return "", err
+				}
+				if err := c.pro("qa_api_probe"); err != nil {
+					return "", err
+				}
+				if _, err := apitest.LocalOnly(a.BaseURL); err != nil {
+					return "", err
+				}
+				res, err := scan.Do(scan.Options{Dir: c.Root, Now: c.Now})
+				if err != nil {
+					return "", err
+				}
+				specs, err := pickSpecs(c.Root, res, a.Spec)
+				if err != nil {
+					return "", err
+				}
+				if len(specs) != 1 {
+					return "", fmt.Errorf("several contracts found; pass spec (one of: %s)", strings.Join(res.Workspace.Specs, ", "))
+				}
+				s := specs[0]
+				var cases []apitest.Case
+				for _, cs := range apitest.Generate(s, apitest.Options{IDs: a.IDs}) {
+					if a.Operation == "" || strings.EqualFold(cs.Op, a.Operation) {
+						cases = append(cases, cs)
+					}
+				}
+				if len(cases) == 0 {
+					return "", fmt.Errorf("no HTTP cases for %s", s.File)
+				}
+				results, err := apitest.Probe(s, cases, apitest.ProbeOptions{BaseURL: a.BaseURL, AllowWrites: a.AllowWrites, Auth: a.Auth})
+				if err != nil {
+					return "", err
+				}
+				return probeText(s, a.BaseURL, results), nil
+			},
+		},
+		{
+			Name:        "qa_env",
+			Description: "(Pro) Throwaway environments: action=up starts the project's docker-compose file under a unique name (breakwater-xxxxxxxx) and returns each service's local URL; action=down removes that environment with its volumes. Only environments Breakwater created can be removed, so the user's own containers are never touched. Pulls images if needed.",
+			InputSchema: obj(map[string]any{
+				"action":  map[string]any{"type": "string", "enum": []string{"up", "down"}},
+				"compose": str("Compose file relative to the workspace. Optional when there is only one."),
+				"name":    str("For down: the environment name returned by up."),
+			}, "action"),
+			Annotations: ann("Throwaway environment", mcp.Annotations{ReadOnlyHint: false, DestructiveHint: false, IdempotentHint: false, OpenWorldHint: true}),
+			Handler: func(raw json.RawMessage) (string, error) {
+				a, err := decode[struct {
+					Action  string `json:"action"`
+					Compose string `json:"compose"`
+					Name    string `json:"name"`
+				}](raw)
+				if err != nil {
+					return "", err
+				}
+				if err := c.pro("qa_env"); err != nil {
+					return "", err
+				}
+				if c.Env == nil {
+					return "", fmt.Errorf("environments are not available in this setup")
+				}
+				file, err := pickCompose(c, a.Compose)
+				if err != nil {
+					return "", err
+				}
+				switch a.Action {
+				case "up":
+					e, err := c.Env.Up(file)
+					if err != nil {
+						return "", err
+					}
+					var b strings.Builder
+					fmt.Fprintf(&b, "Environment %s is up (services: %s).\n", e.Name, strings.Join(e.Services, ", "))
+					for _, ep := range e.Endpoints {
+						state := ""
+						if !ep.Ready && !strings.Contains(ep.URL, ":5432") {
+							state = " (not answering HTTP yet)"
+						}
+						fmt.Fprintf(&b, "- %s (port %d) → %s%s\n", ep.Service, ep.Target, ep.URL, state)
+					}
+					if len(e.Endpoints) == 0 {
+						b.WriteString("No ports are published; add a \"ports\" entry for the API service to probe it.\n")
+					}
+					fmt.Fprintf(&b, "Remove it when done: qa_env action=down name=%s", e.Name)
+					return b.String(), nil
+				case "down":
+					if err := c.Env.Down(file, a.Name); err != nil {
+						return "", err
+					}
+					return "Removed " + a.Name + " (containers, networks and volumes).", nil
+				}
+				return "", fmt.Errorf("action must be up or down")
+			},
+		},
+	}
+}
+
+func pickSpecs(root string, res *scan.Result, want string) ([]*apispec.Spec, error) {
+	files := res.Workspace.Specs
+	if want != "" {
+		rel := filepath.ToSlash(filepath.Clean(filepath.FromSlash(want)))
+		if _, err := scan.Within(root, rel); err != nil {
+			return nil, err
+		}
+		files = []string{rel}
+	}
+	if len(files) == 0 {
+		return nil, fmt.Errorf("no API contracts (OpenAPI, Swagger or .proto) found in the workspace")
+	}
+	specs, errs := apispec.LoadAll(root, files)
+	if len(specs) == 0 {
+		return nil, fmt.Errorf("could not read the contract: %s", strings.Join(errs, "; "))
+	}
+	return specs, nil
+}
+
+func pickCompose(c Config, want string) (string, error) {
+	res, err := scan.Do(scan.Options{Dir: c.Root, Now: c.Now})
+	if err != nil {
+		return "", err
+	}
+	files := res.Workspace.Compose
+	if want != "" {
+		rel := filepath.ToSlash(filepath.Clean(filepath.FromSlash(want)))
+		p, err := scan.Within(c.Root, rel)
+		if err != nil {
+			return "", err
+		}
+		return p, nil
+	}
+	switch len(files) {
+	case 0:
+		return "", fmt.Errorf("no docker-compose file found in the workspace")
+	case 1:
+		return filepath.Join(c.Root, filepath.FromSlash(files[0])), nil
+	}
+	return "", fmt.Errorf("several compose files; pass compose (one of: %s)", strings.Join(files, ", "))
+}
+
+func opLabel(op apispec.Operation) string {
+	if op.Kind == "grpc" {
+		return op.Path
+	}
+	return op.Method + " " + op.Path
+}
+
+func probeText(s *apispec.Spec, base string, results []apitest.Result) string {
+	count := map[string]int{}
+	for _, r := range results {
+		count[r.Outcome]++
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "Probed %s against %s: %d passed, %d failed, %d server errors, %d skipped", s.File, base, count["pass"], count["fail"], count["server-error"], count["skipped"])
+	if count["error"] > 0 {
+		fmt.Fprintf(&b, ", %d not answered", count["error"])
+	}
+	b.WriteString("\n")
+	for _, outcome := range []string{"server-error", "fail", "error"} {
+		for _, r := range results {
+			if r.Outcome != outcome {
+				continue
+			}
+			label := map[string]string{"server-error": "SERVER ERROR", "fail": "FAIL", "error": "NO ANSWER"}[outcome]
+			fmt.Fprintf(&b, "- %s %s · %s (%s): %s\n", label, r.Case.Op, r.Case.Kind, r.Case.Detail, r.Problem)
+		}
+	}
+	skips := map[string]int{}
+	for _, r := range results {
+		if r.Outcome == "skipped" {
+			skips[r.Problem]++
+		}
+	}
+	for why, n := range skips {
+		fmt.Fprintf(&b, "- skipped %d: %s\n", n, why)
+	}
+	if count["fail"]+count["server-error"] > 0 {
+		b.WriteString("\nEach failure is a request the contract says should be handled differently. Turn the important ones into regression tests in the project's own framework (show each test file for approval before writing it).\n")
+	}
+	return b.String()
 }
 
 // locate scans the workspace (optionally running the file's project tests) and finds the file.

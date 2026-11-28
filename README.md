@@ -13,7 +13,7 @@ bin/breakwater scan . --json --out qa.json        # machine-readable
 
 ## Use it from Claude Code (or any MCP client)
 
-`breakwater mcp` serves seven tools over stdio: `qa_scan`, `qa_projects`, `qa_risks`, `qa_untested` (read-only), `qa_run_tests`, `qa_test_plan` and `qa_mutate` (these run project tests). The repo is also a Claude Code plugin with `/qa [folder] [run]` and `/qa-tests <file>` commands, a skill, and a hook that asks before any test file is written.
+`breakwater mcp` serves ten tools over stdio: `qa_scan`, `qa_projects`, `qa_risks`, `qa_untested`, `qa_api` (read-only), `qa_run_tests`, `qa_test_plan`, `qa_mutate`, `qa_api_probe` and `qa_env`. The repo is also a Claude Code plugin with `/qa`, `/qa-tests <file>` and `/qa-api` commands, a skill, and a hook that asks before any test file is written.
 
 Private install, from a local clone:
 ```
@@ -51,6 +51,16 @@ Coverage only says a line ran. Breakwater also checks that the tests would notic
 - `qa_mutate <file>`: mutation testing in any language. It plants one bug at a time (`==`→`!=`, `<`→`<=`, `+`→`-`, `&&`→`||`, `true`→`false`) in a **temporary copy** of the project, runs the tests, and lists every bug they missed with its line. It mutates only lines tests execute, and says how many lines no test runs, so a high score can't hide untested code. Operators inside strings and comments, generics (`List<T>`), arrows and channels are left alone; mutants that don't compile are ignored.
 - `/qa-tests <file>` in Claude Code: plan → propose → write tests one file at a time (a hook makes Claude Code ask before any test file is written) → run → mutate → close the gaps.
 
+## API testing from your contracts (phase 3)
+
+- **API coverage**: for every OpenAPI 3, Swagger 2 (YAML or JSON) and gRPC `.proto` contract, which endpoints or RPCs a test calls (path + method, or RPC name, in any language's tests) and which none do. Shown in `breakwater scan` and `qa_api`.
+- **Generated cases** per endpoint: a valid request built from the schema, each required field missing, wrong types, values outside min/max/length, values outside an enum, an unknown id (expects 404) and no credentials (expects 401/403).
+- **`qa_api_probe`** sends them to a running server and reports wrong status codes, crashes (5xx or dropped connections) and responses that don't match the schema. It only talks to localhost; by default it sends nothing that changes data; PUT/PATCH/DELETE are only sent with invalid input or unknown ids; auth tokens are never echoed.
+- **`qa_env`** starts the project's own docker-compose under a unique `breakwater-xxxxxxxx` name, waits until published ports answer HTTP, and removes it (with volumes) afterwards. It can only remove environments it created.
+- `/qa-api` in Claude Code runs the whole loop and always tears the environment down.
+
+Verified live: a Go API with planted bugs in a throwaway compose environment: 3 validation gaps and a crash found, environment removed, no containers left.
+
 ## What it finds
 
 | Step | How |
@@ -80,15 +90,15 @@ It skips dependencies, build output and anything your `.gitignore` excludes, gen
 ## Roadmap
 
 1. **Scan + report + coverage in every language**
-2. **Tests proven by mutation testing, per-file approval** (this version)
-3. API tests from OpenAPI/proto; throwaway environments from docker-compose
+2. **Tests proven by mutation testing, per-file approval**
+3. **API tests from contracts, throwaway environments** (this version)
 4. Contract tests between services; run only the tests a change affects
 5. Playwright end-to-end, bug reports with repro steps, release sign-off
 
 
 ## Plans and license keys
 
-Free: scan, risk map, coverage, test runs. Pro/Team: `qa_test_plan`, `qa_mutate` and the API testing tools.
+Free: scan, risk map, coverage, test runs, API coverage. Pro/Team: `qa_test_plan`, `qa_mutate`, `qa_api_probe` and `qa_env`.
 
 ```
 breakwater license status

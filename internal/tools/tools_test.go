@@ -3,6 +3,8 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -10,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/saadrupai/breakwater/internal/env"
 	"github.com/saadrupai/breakwater/internal/license"
 	"github.com/saadrupai/breakwater/internal/mcp"
 	"github.com/saadrupai/breakwater/internal/run"
@@ -41,8 +44,8 @@ func call(t *testing.T, tl mcp.Tool, args string) (string, error) {
 func TestEveryToolDeclaresAnnotations(t *testing.T) {
 	var execs []string
 	tools := fixtureTools(t, &execs)
-	if len(tools) != 7 {
-		t.Fatalf("want 7 tools, got %d", len(tools))
+	if len(tools) != 10 {
+		t.Fatalf("want 10 tools, got %d", len(tools))
 	}
 	for name, tl := range tools {
 		raw, _ := json.Marshal(tl.Annotations)
@@ -51,10 +54,13 @@ func TestEveryToolDeclaresAnnotations(t *testing.T) {
 				t.Errorf("%s: annotation %s missing: %s", name, k, raw)
 			}
 		}
-		if tl.Annotations.DestructiveHint || tl.Annotations.OpenWorldHint {
-			t.Errorf("%s: no tool is destructive or open-world", name)
+		if tl.Annotations.DestructiveHint {
+			t.Errorf("%s: no tool is destructive", name)
 		}
-		readOnly := map[string]bool{"qa_scan": true, "qa_projects": true, "qa_risks": true, "qa_untested": true}
+		if want := name == "qa_env"; tl.Annotations.OpenWorldHint != want {
+			t.Errorf("%s: openWorld=%v (only qa_env reaches registries)", name, tl.Annotations.OpenWorldHint)
+		}
+		readOnly := map[string]bool{"qa_scan": true, "qa_projects": true, "qa_risks": true, "qa_untested": true, "qa_api": true}
 		if want := readOnly[name]; tl.Annotations.ReadOnlyHint != want {
 			t.Errorf("%s: readOnly=%v, want %v", name, tl.Annotations.ReadOnlyHint, want)
 		}
@@ -184,5 +190,123 @@ func TestProToolsNeedALicense(t *testing.T) {
 	}
 	if _, err := call(t, tools["qa_scan"], `{}`); err != nil {
 		t.Errorf("free tools work without a license: %v", err)
+	}
+}
+
+const shopSpec = `openapi: 3.0.3
+info: {title: Shop, version: "1"}
+paths:
+  /orders:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sku]
+              properties:
+                sku: {type: string}
+      responses:
+        '201': {description: created}
+  /orders/{id}:
+    get:
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: integer}}
+      responses:
+        '200': {description: ok}
+        '404': {description: missing}
+`
+
+func TestAPIToolsEndToEnd(t *testing.T) {
+	root := t.TempDir()
+	write := func(rel, body string) {
+		p := filepath.Join(root, rel)
+		_ = os.MkdirAll(filepath.Dir(p), 0o755)
+		_ = os.WriteFile(p, []byte(body), 0o644)
+	}
+	write("go.mod", "module shop\n\ngo 1.23\n")
+	write("api/openapi.yaml", shopSpec)
+	write("server.go", "package shop\n")
+	write("server_test.go", "package shop\n// req := httptest.NewRequest(http.MethodPost, \"/orders\", body)\n")
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "POST" {
+			w.WriteHeader(201) // planted bug: accepts a body without sku
+			return
+		}
+		w.WriteHeader(500) // planted bug: crashes on unknown ids
+	}))
+	defer srv.Close()
+
+	pro := func() license.Status { return license.Status{Plan: license.Pro} }
+	tools := map[string]mcp.Tool{}
+	for _, tl := range All(Config{Root: root, License: pro}) {
+		tools[tl.Name] = tl
+	}
+	out, err := call(t, tools["qa_api"], `{"cases": true}`)
+	if err != nil || !strings.Contains(out, "1 of 2 operations tested (50%)") || !strings.Contains(out, "GET /orders/{id} ✗ untested") || !strings.Contains(out, "missing required field (without sku) → expect 400|422") {
+		t.Errorf("qa_api: %v\n%s", err, out)
+	}
+	out, err = call(t, tools["qa_api_probe"], `{"base_url": "`+srv.URL+`", "auth": "Bearer secret-token"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"FAIL POST /orders · missing required field (without sku): got 201, expected 400|422", "SERVER ERROR GET /orders/{id} · unknown id", "skipped"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("probe output missing %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "secret-token") {
+		t.Error("the auth header must never appear in output")
+	}
+	if _, err := call(t, tools["qa_api_probe"], `{"base_url": "https://api.example.com"}`); err == nil || !strings.Contains(err.Error(), "only probes local servers") {
+		t.Errorf("remote hosts must be refused: %v", err)
+	}
+
+	free := map[string]mcp.Tool{}
+	for _, tl := range All(Config{Root: root}) {
+		free[tl.Name] = tl
+	}
+	for _, name := range []string{"qa_api_probe", "qa_env"} {
+		args := `{"base_url": "` + srv.URL + `"}`
+		if name == "qa_env" {
+			args = `{"action": "up"}`
+		}
+		if _, err := call(t, free[name], args); err == nil || !strings.Contains(err.Error(), "Pro feature") {
+			t.Errorf("%s needs Pro: %v", name, err)
+		}
+	}
+	if _, err := call(t, free["qa_api"], `{}`); err != nil {
+		t.Errorf("qa_api is free: %v", err)
+	}
+}
+
+func TestEnvToolWithFakeCompose(t *testing.T) {
+	root := t.TempDir()
+	_ = os.WriteFile(filepath.Join(root, "docker-compose.yml"), []byte("services:\n  api:\n    image: x\n"), 0o644)
+	var calls []string
+	fake := func(ctx context.Context, dir string, env []string, name string, args ...string) ([]byte, []byte, error) {
+		line := name + " " + strings.Join(args, " ")
+		calls = append(calls, line)
+		if strings.Contains(line, "ps --format json") {
+			return []byte(`[{"Service":"api","Publishers":[{"TargetPort":8080,"PublishedPort":49001,"Protocol":"tcp"}]}]`), nil, nil
+		}
+		return nil, nil, nil
+	}
+	tools := map[string]mcp.Tool{}
+	for _, tl := range All(Config{Root: root, License: func() license.Status { return license.Status{Plan: license.Team} }, Env: &env.Manager{Exec: fake, ReadyWait: -1}}) {
+		tools[tl.Name] = tl
+	}
+	out, err := call(t, tools["qa_env"], `{"action": "up"}`)
+	if err != nil || !strings.Contains(out, "api (port 8080) → http://localhost:49001") {
+		t.Fatalf("up: %v\n%s", err, out)
+	}
+	name := strings.Fields(strings.TrimPrefix(out, "Environment "))[0]
+	if _, err := call(t, tools["qa_env"], `{"action": "down", "name": "`+name+`"}`); err != nil {
+		t.Errorf("down: %v", err)
+	}
+	if _, err := call(t, tools["qa_env"], `{"action": "down", "name": "my-dev-stack"}`); err == nil {
+		t.Error("must refuse to remove environments Breakwater didn't create")
 	}
 }

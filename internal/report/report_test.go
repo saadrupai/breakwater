@@ -26,7 +26,7 @@ func scan(t *testing.T) (*detect.Workspace, []inventory.Inventory, []risk.Item) 
 
 func TestReportWithoutRun(t *testing.T) {
 	ws, invs, risks := scan(t)
-	r := Build(ws, invs, risks, nil, nil, now)
+	r := Build(ws, invs, risks, nil, nil, nil, now)
 	md := r.Markdown(5)
 	for _, want := range []string{
 		"# QA report: polyglot", "Generated 2026-11-28 21:00", "| orders-svc (`orders-svc`) | go | go test, testify | 3 | 1 | 2 |",
@@ -54,7 +54,7 @@ func TestReportWithRunResults(t *testing.T) {
 		"orders-svc": {Project: "orders-svc", Ran: true, Passed: 4, Failed: 1, Failures: []string{"x.TestBad"}, Coverage: 72.4, Detail: "per-test"},
 		"web":        {Project: "web", Ran: true, Failed: 1, Detail: "exit code only", Coverage: -1},
 	}
-	md := Build(ws, invs, risks, results, nil, now).Markdown(3)
+	md := Build(ws, invs, risks, results, nil, nil, now).Markdown(3)
 	for _, want := range []string{"test suites run with --run", "4 passed, 1 failed", "suite failed", "orders-svc: 1 failing (x.TestBad)"} {
 		if !strings.Contains(md, want) {
 			t.Errorf("markdown missing %q\n%s", want, md)
