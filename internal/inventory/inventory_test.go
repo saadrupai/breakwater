@@ -146,3 +146,70 @@ func TestImportsMarkSourcesAsTested(t *testing.T) {
 		}
 	}
 }
+
+func TestConventionsAcrossStacks(t *testing.T) {
+	root := t.TempDir()
+	files := map[string]string{
+		"rs/Cargo.toml":                     "[package]\nname=\"rs\"\n",
+		"rs/src/lib.rs":                     "pub fn add(a: i32) -> i32 { a }\n#[cfg(test)]\nmod tests { #[test] fn t() {} }\n",
+		"rs/src/pay.rs":                     "pub fn pay() {}\n",
+		"rs/tests/flow.rs":                  "#[test] fn flow() {}\n",
+		"net/App.sln":                       "x",
+		"net/src/App/Cart.cs":               "class Cart {}\n",
+		"net/src/App/Auth.cs":               "class Auth {}\n",
+		"net/src/App/obj/Gen.cs":            "class Gen {}\n",
+		"net/tests/App.Tests/CartTests.cs":  "class CartTests {}\n",
+		"ex/mix.exs":                        "defmodule X do end\n",
+		"ex/config/config.exs":              "import Config\n",
+		"ex/lib/cart.ex":                    "defmodule Cart do end\n",
+		"ex/test/cart_test.exs":             "defmodule CartTest do end\n",
+		"dt/pubspec.yaml":                   "name: dt\n",
+		"dt/lib/cart.dart":                  "class Cart {}\n",
+		"dt/lib/cart.g.dart":                "// generated\nclass X {}\n",
+		"dt/test/cart_test.dart":            "void main() {}\n",
+		"sw/Package.swift":                  "// swift-tools-version:5.9\n",
+		"sw/Sources/App/Cart.swift":         "struct Cart {}\n",
+		"sw/Tests/AppTests/CartTests.swift": "final class CartTests {}\n",
+		"cc/CMakeLists.txt":                 "project(cc)\n",
+		"cc/src/cart.cpp":                   "int add() { return 1; }\n",
+		"cc/src/cart.h":                     "int add();\n",
+		"cc/tests/cart_test.cpp":            "int main() {}\n",
+	}
+	for rel, body := range files {
+		put(t, root, rel, body)
+	}
+	ws, _ := detect.Scan(root)
+	got := map[string]string{}
+	tests := map[string]bool{}
+	for _, inv := range Build(ws) {
+		for _, f := range inv.Sources {
+			got[f.Path] = f.Tested
+		}
+		for _, tf := range inv.TestFiles {
+			tests[tf] = true
+		}
+	}
+	want := map[string]string{
+		"rs/src/lib.rs": Direct, "rs/src/pay.rs": None, // inline #[cfg(test)] counts
+		"net/src/App/Cart.cs": Direct, "net/src/App/Auth.cs": None,
+		"ex/lib/cart.ex":            Direct,
+		"dt/lib/cart.dart":          Direct,
+		"sw/Sources/App/Cart.swift": Direct,
+		"cc/src/cart.cpp":           Direct, "cc/src/cart.h": Direct,
+	}
+	for p, w := range want {
+		if got[p] != w {
+			t.Errorf("%s: got %q want %q", p, got[p], w)
+		}
+	}
+	for _, skipped := range []string{"net/src/App/obj/Gen.cs", "ex/config/config.exs", "dt/lib/cart.g.dart", "sw/Package.swift"} {
+		if _, ok := got[skipped]; ok {
+			t.Errorf("%s should not be a source file", skipped)
+		}
+	}
+	for _, tf := range []string{"rs/tests/flow.rs", "net/tests/App.Tests/CartTests.cs", "ex/test/cart_test.exs", "dt/test/cart_test.dart", "sw/Tests/AppTests/CartTests.swift", "cc/tests/cart_test.cpp"} {
+		if !tests[tf] {
+			t.Errorf("%s should be a test file (got %v)", tf, tests)
+		}
+	}
+}

@@ -65,7 +65,7 @@ func All(c Config) []mcp.Tool {
 	return []mcp.Tool{
 		{
 			Name:        "qa_scan",
-			Description: "Read-only QA scan of the workspace (or a folder in it): every project with its stack and test framework, how much code has tests, findings (untested high-risk code, missing API or contract tests, no CI), the riskiest files with reasons, API specs, docker-compose environments and CI. Returns a Markdown report. Does not run any tests; use qa_run_tests for that.",
+			Description: "Read-only QA scan of the workspace (or a folder in it): every project with its stack and test framework, how much code has tests, measured line coverage from existing coverage reports (any language), findings (untested high-risk code, missing API or contract tests, no CI), the riskiest files with reasons, API specs, docker-compose environments and CI. Returns a Markdown report. Does not run any tests; use qa_run_tests for that.",
 			InputSchema: obj(map[string]any{"path": str(pathDesc), "top": num("How many risky files to list (default 15, max 100).")}),
 			Annotations: ann("QA scan", readOnly),
 			Handler: func(raw json.RawMessage) (string, error) {
@@ -217,7 +217,7 @@ func All(c Config) []mcp.Tool {
 		},
 		{
 			Name:        "qa_run_tests",
-			Description: "Run the test suites of the given projects (or all) and report pass/fail counts, failing tests and coverage where the stack provides it (Go: per test + coverage; Python/pytest: per test; Node: suite result). This EXECUTES the projects' own test code, so only use it when the user wants tests run. It does not change files.",
+			Description: "Run the test suites of the given projects (or all) and report pass/fail counts, failing tests and line coverage (Go, Python, Node out of the box; other languages through their coverage tools). This EXECUTES the projects' own test code, so only use it when the user wants tests run. It does not change files.",
 			InputSchema: obj(map[string]any{"path": str(pathDesc), "projects": strs("Project names or paths. Omit to run every project.")}),
 			Annotations: ann("Run tests", mcp.Annotations{ReadOnlyHint: false, DestructiveHint: false, IdempotentHint: false, OpenWorldHint: false}),
 			Handler: func(raw json.RawMessage) (string, error) {

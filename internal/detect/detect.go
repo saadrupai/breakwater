@@ -23,6 +23,13 @@ const (
 	Java   = "java"
 	PHP    = "php"
 	Ruby   = "ruby"
+	Rust   = "rust"
+	DotNet = "dotnet"
+	Scala  = "scala"
+	Swift  = "swift"
+	CPP    = "cpp"
+	Elixir = "elixir"
+	Dart   = "dart"
 )
 
 // Project is one buildable unit: a Go module, an npm package, a Python project, …
@@ -98,7 +105,8 @@ func SkipDir(name string) bool {
 	switch name {
 	case ".git", "node_modules", "vendor", "dist", "build", "target", "out", "bin", "coverage",
 		".venv", "venv", "env", "__pycache__", ".pytest_cache", ".mypy_cache", ".tox",
-		".next", ".nuxt", ".turbo", ".gradle", ".idea", ".vscode", "testdata":
+		".next", ".nuxt", ".turbo", ".gradle", ".idea", ".vscode", "testdata",
+		"obj", "_build", "deps", ".dart_tool", ".build", "Pods", "DerivedData", ".bloop", ".metals", ".bsp":
 		return true
 	}
 	return false
@@ -158,7 +166,36 @@ func Scan(root string) (*Workspace, error) {
 		case name == "composer.json":
 			ws.Projects = append(ws.Projects, Project{Name: base(abs, dir), Path: dir, Stack: PHP, Frameworks: []string{"phpunit"}, TestCmd: "vendor/bin/phpunit"})
 		case name == "Gemfile":
-			ws.Projects = append(ws.Projects, Project{Name: base(abs, dir), Path: dir, Stack: Ruby, Frameworks: rubyFrameworks(filepath.Dir(p)), TestCmd: "bundle exec rspec"})
+			fws := rubyFrameworks(filepath.Dir(p))
+			cmd := "bundle exec rspec"
+			if len(fws) == 1 && fws[0] == "minitest" {
+				cmd = "bundle exec rake test"
+			}
+			ws.Projects = append(ws.Projects, Project{Name: base(abs, dir), Path: dir, Stack: Ruby, Frameworks: fws, TestCmd: cmd})
+		case name == "Cargo.toml":
+			ws.Projects = append(ws.Projects, Project{Name: tomlName(p, abs, dir), Path: dir, Stack: Rust, Frameworks: []string{"cargo test"}, TestCmd: "cargo test"})
+		case strings.HasSuffix(name, ".sln") || ((strings.HasSuffix(name, ".csproj") || strings.HasSuffix(name, ".fsproj") || strings.HasSuffix(name, ".vbproj")) && !hasStackAbove(ws, dir, DotNet)):
+			if !hasProjectAt(ws, dir, DotNet) && !hasStackAbove(ws, dir, DotNet) {
+				ws.Projects = append(ws.Projects, Project{Name: strings.TrimSuffix(name, filepath.Ext(name)), Path: dir, Stack: DotNet, Frameworks: dotnetFrameworks(filepath.Dir(p)), TestCmd: "dotnet test"})
+			}
+		case name == "build.sbt":
+			ws.Projects = append(ws.Projects, Project{Name: base(abs, dir), Path: dir, Stack: Scala, Frameworks: []string{"sbt test"}, TestCmd: "sbt test"})
+		case name == "Package.swift":
+			ws.Projects = append(ws.Projects, Project{Name: base(abs, dir), Path: dir, Stack: Swift, Frameworks: []string{"XCTest"}, TestCmd: "swift test"})
+		case (name == "CMakeLists.txt" || name == "meson.build") && !hasStackAbove(ws, dir, CPP) && !hasProjectAt(ws, dir, CPP):
+			cmd := "ctest --test-dir build"
+			if name == "meson.build" {
+				cmd = "meson test -C build"
+			}
+			ws.Projects = append(ws.Projects, Project{Name: base(abs, dir), Path: dir, Stack: CPP, Frameworks: cppFrameworks(filepath.Dir(p)), TestCmd: cmd})
+		case name == "mix.exs":
+			ws.Projects = append(ws.Projects, Project{Name: base(abs, dir), Path: dir, Stack: Elixir, Frameworks: []string{"ExUnit"}, TestCmd: "mix test"})
+		case name == "pubspec.yaml":
+			pr := Project{Name: base(abs, dir), Path: dir, Stack: Dart, Frameworks: []string{"dart test"}, TestCmd: "dart test"}
+			if data, err := os.ReadFile(p); err == nil && strings.Contains(string(data), "flutter:") {
+				pr.Frameworks, pr.TestCmd = []string{"flutter test"}, "flutter test"
+			}
+			ws.Projects = append(ws.Projects, pr)
 		case strings.HasSuffix(name, ".proto") || isOpenAPI(p, name):
 			ws.Specs = append(ws.Specs, rel)
 		case isCompose(name):
@@ -171,6 +208,16 @@ func Scan(root string) (*Workspace, error) {
 	if err != nil {
 		return nil, err
 	}
+	// A .sln or top-level CMakeLists.txt owns everything under it, whichever the walk met first.
+	all := &Workspace{Projects: append([]Project(nil), ws.Projects...)}
+	var kept []Project
+	for _, p := range all.Projects {
+		if (p.Stack == DotNet || p.Stack == CPP) && hasStackAbove(all, p.Path, p.Stack) {
+			continue
+		}
+		kept = append(kept, p)
+	}
+	ws.Projects = kept
 	for i := range ws.Projects {
 		if ws.Projects[i].Name == "" || ws.Projects[i].Name == "." {
 			ws.Projects[i].Name = base(abs, ws.Projects[i].Path)
@@ -194,6 +241,82 @@ func base(root, dir string) string {
 		return filepath.Base(root)
 	}
 	return filepath.Base(dir)
+}
+
+// hasStackAbove reports a project of the same stack in a parent folder (a .sln above a .csproj,
+// a top-level CMakeLists.txt above a subdirectory's), so one build is counted once.
+func hasStackAbove(ws *Workspace, dir, stack string) bool {
+	for _, p := range ws.Projects {
+		if p.Stack == stack && p.Path != dir && (p.Path == "." || strings.HasPrefix(dir, p.Path+"/")) {
+			return true
+		}
+	}
+	return false
+}
+
+func tomlName(path, root, dir string) string {
+	data, _ := os.ReadFile(path)
+	inPackage := false
+	for _, line := range strings.Split(string(data), "\n") {
+		t := strings.TrimSpace(line)
+		if strings.HasPrefix(t, "[") {
+			inPackage = t == "[package]"
+			continue
+		}
+		if inPackage && strings.HasPrefix(t, "name") {
+			if i := strings.Index(t, "="); i > 0 {
+				return strings.Trim(strings.TrimSpace(t[i+1:]), `"'`)
+			}
+		}
+	}
+	return base(root, dir)
+}
+
+func dotnetFrameworks(dir string) []string {
+	found := map[string]bool{}
+	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if d.IsDir() && p != dir && SkipDir(d.Name()) {
+			return filepath.SkipDir
+		}
+		if !strings.HasSuffix(d.Name(), "proj") {
+			return nil
+		}
+		data, _ := os.ReadFile(p)
+		for _, fw := range []string{"xunit", "nunit", "MSTest", "coverlet"} {
+			if strings.Contains(strings.ToLower(string(data)), strings.ToLower(fw)) {
+				found[fw] = true
+			}
+		}
+		return nil
+	})
+	var out []string
+	for _, fw := range []string{"xunit", "nunit", "MSTest", "coverlet"} {
+		if found[fw] {
+			out = append(out, fw)
+		}
+	}
+	if len(out) == 0 {
+		out = []string{"dotnet test"}
+	}
+	return out
+}
+
+func cppFrameworks(dir string) []string {
+	data, _ := os.ReadFile(filepath.Join(dir, "CMakeLists.txt"))
+	text := strings.ToLower(string(data))
+	var out []string
+	for _, fw := range []string{"gtest", "catch2", "doctest", "boost_unit_test"} {
+		if strings.Contains(text, fw) {
+			out = append(out, fw)
+		}
+	}
+	if strings.Contains(text, "enable_testing") || strings.Contains(text, "add_test") {
+		out = append(out, "ctest")
+	}
+	return out
 }
 
 func hasProjectAt(ws *Workspace, dir, stack string) bool {

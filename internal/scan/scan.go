@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/saadrupai/breakwater/internal/coverage"
 	"github.com/saadrupai/breakwater/internal/detect"
 	"github.com/saadrupai/breakwater/internal/inventory"
 	"github.com/saadrupai/breakwater/internal/report"
@@ -44,7 +45,6 @@ func Do(o Options) (*Result, error) {
 		return nil, err
 	}
 	invs := inventory.Build(ws)
-	risks := risk.Rank(ws.Root, invs, o.Churn)
 	var results map[string]run.Result
 	if o.Run {
 		results = map[string]run.Result{}
@@ -67,7 +67,61 @@ func Do(o Options) (*Result, error) {
 	if o.Now != nil {
 		now = o.Now
 	}
-	return &Result{Workspace: ws, Inventories: invs, Report: report.Build(ws, invs, risks, results, now())}, nil
+	covs := attachCoverage(ws, invs, results, now())
+	risks := risk.Rank(ws.Root, invs, o.Churn)
+	return &Result{Workspace: ws, Inventories: invs, Report: report.Build(ws, invs, risks, results, covs, now())}, nil
+}
+
+// attachCoverage puts measured coverage on each source file: from this run if tests were run,
+// otherwise from the newest coverage report the project already has.
+func attachCoverage(ws *detect.Workspace, invs []inventory.Inventory, results map[string]run.Result, now time.Time) map[string]*report.Coverage {
+	out := map[string]*report.Coverage{}
+	for i := range invs {
+		inv := &invs[i]
+		var rep *coverage.Report
+		if res, ok := results[inv.Project.Path]; ok && res.Cov != nil {
+			rep = res.Cov
+			rep.Source = res.CoverageSource
+		} else {
+			for _, path := range coverage.Find(filepath.Join(ws.Root, filepath.FromSlash(inv.Project.Path))) {
+				if r, err := coverage.ParseFile(path, now); err == nil && len(r.Files) > 0 {
+					rel, _ := filepath.Rel(ws.Root, path)
+					r.Source = filepath.ToSlash(rel)
+					rep = r
+					break
+				}
+			}
+		}
+		if rep == nil {
+			if res, ok := results[inv.Project.Path]; ok && res.Coverage >= 0 {
+				out[inv.Project.Path] = &report.Coverage{Percent: res.Coverage, Source: res.CoverageSource}
+			}
+			continue
+		}
+		paths := make([]string, len(inv.Sources))
+		for k, f := range inv.Sources {
+			paths[k] = f.Path
+		}
+		matched := coverage.Match(rep, ws.Root, inv.Project.Path, paths)
+		covered, total := 0, 0
+		for k := range inv.Sources {
+			fc, ok := matched[inv.Sources[k].Path]
+			if !ok {
+				continue
+			}
+			pct := 0.0
+			if fc.Total > 0 {
+				pct = float64(int(float64(fc.Covered)/float64(fc.Total)*1000)) / 10
+			}
+			inv.Sources[k].Coverage = &pct
+			covered += fc.Covered
+			total += fc.Total
+		}
+		if total > 0 {
+			out[inv.Project.Path] = &report.Coverage{Percent: float64(int(float64(covered)/float64(total)*1000)) / 10, Source: rep.Source, Age: rep.Age, Files: len(matched)}
+		}
+	}
+	return out
 }
 
 // Selected reports whether p is named in filter by name or path; an empty filter selects all.

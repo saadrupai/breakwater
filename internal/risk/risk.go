@@ -30,15 +30,16 @@ const ChurnDays = 90
 
 // Item is one ranked file.
 type Item struct {
-	Path    string   `json:"path"`
-	Project string   `json:"project"`
-	Lines   int      `json:"lines"`
-	Churn   int      `json:"churn"` // commits touching the file in the last ChurnDays
-	Tested  string   `json:"tested"`
-	Areas   []string `json:"areas"` // sensitive areas detected
-	Score   float64  `json:"score"`
-	Level   string   `json:"level"`
-	Reasons []string `json:"reasons"`
+	Path     string   `json:"path"`
+	Project  string   `json:"project"`
+	Lines    int      `json:"lines"`
+	Churn    int      `json:"churn"` // commits touching the file in the last ChurnDays
+	Tested   string   `json:"tested"`
+	Coverage *float64 `json:"coverage,omitempty"` // measured line coverage, percent
+	Areas    []string `json:"areas"`              // sensitive areas detected
+	Score    float64  `json:"score"`
+	Level    string   `json:"level"`
+	Reasons  []string `json:"reasons"`
 }
 
 // ChurnFunc returns commit counts per file (paths relative to repoDir) over the last days.
@@ -61,7 +62,7 @@ func Rank(root string, invs []inventory.Inventory, churn ChurnFunc) []Item {
 	var items []Item
 	for _, inv := range invs {
 		for _, f := range inv.Sources {
-			it := Item{Path: f.Path, Project: inv.Project.Name, Lines: f.Lines, Churn: counts[f.Path], Tested: f.Tested}
+			it := Item{Path: f.Path, Project: inv.Project.Name, Lines: f.Lines, Churn: counts[f.Path], Tested: f.Tested, Coverage: f.Coverage}
 			it.Areas = detectAreas(root, f.Path, inv.Project.Path)
 			score(&it)
 			items = append(items, it)
@@ -80,10 +81,14 @@ func score(it *Item) {
 	size := math.Log2(float64(it.Lines)+1) * 10
 	change := 1 + math.Min(float64(it.Churn), 20)/5
 	tests := map[string]float64{inventory.None: 1, inventory.Package: 0.4, inventory.Direct: 0.25}[it.Tested]
+	untested := it.Tested == inventory.None
+	if it.Coverage != nil { // measured coverage beats guessing from file names
+		tests = math.Max(0.15, 1-0.85*(*it.Coverage)/100)
+		untested = *it.Coverage == 0
+	}
 	sensitive := 1 + 0.5*float64(len(it.Areas))
 	it.Score = math.Round(size*change*tests*sensitive*10) / 10
 
-	untested := it.Tested == inventory.None
 	switch {
 	case (untested && len(it.Areas) > 0) || it.Score >= 100:
 		it.Level = High
@@ -92,10 +97,14 @@ func score(it *Item) {
 	default:
 		it.Level = Low
 	}
-	switch it.Tested {
-	case inventory.None:
+	switch {
+	case it.Coverage != nil && *it.Coverage == 0:
+		it.Reasons = append(it.Reasons, "0% line coverage")
+	case it.Coverage != nil:
+		it.Reasons = append(it.Reasons, fmt.Sprintf("%.0f%% line coverage", *it.Coverage))
+	case it.Tested == inventory.None:
 		it.Reasons = append(it.Reasons, "no tests")
-	case inventory.Package:
+	case it.Tested == inventory.Package:
 		it.Reasons = append(it.Reasons, "only package-level tests")
 	}
 	if it.Churn == 1 {

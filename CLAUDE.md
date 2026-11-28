@@ -16,19 +16,20 @@ Paid "senior QA" product by the owner of Pointbreak. Last updated 2026-11-28: ph
 | `internal/scan` | Shared pipeline for CLI and MCP; `Within` blocks path escapes |
 | `internal/mcp`, `internal/tools` | stdio MCP server (copied from the owner's Pointbreak); tools qa_scan, qa_projects, qa_risks, qa_untested (read-only) and qa_run_tests (executes tests). All 4 annotations on every tool. |
 | `.claude-plugin/`, `.mcp.json`, `scripts/mcp-launch.sh`, `commands/qa.md`, `skills/breakwater/` | Claude Code plugin (local marketplace `breakwater-local`); `claude plugin validate .` passes |
-| `internal/detect` | Find projects (go/node/python/java/php/ruby), test frameworks, specs (OpenAPI/proto), compose, CI. Respects .gitignore (`git ls-files -o -i --exclude-standard --directory`, per nested repo; `IgnoredFunc` swappable). Skips Go modules under `_` dirs. |
+| `internal/detect` | Find projects (go/node/python/java+kotlin/php/ruby/rust/dotnet/scala/swift/cpp/elixir/dart), test frameworks, specs (OpenAPI/proto), compose, CI. Respects .gitignore (`git ls-files -o -i --exclude-standard --directory`, per nested repo; `IgnoredFunc` swappable). Skips Go modules under `_` dirs. |
 | `internal/inventory` | Source vs test files per project; tested = name match, import match (JS relative imports, Python module imports; `import type` ignored), Go package-level. Skips generated/decl files. |
 | `internal/risk` | Score = log2(lines)·10 × (1+churn/5) × test factor (none 1, package .4, direct .25) × (1+.5·areas). Areas: money/auth/data/concurrency, whole-word regex on camelCase-split path-inside-project + code. High = untested+sensitive or score ≥100; medium = untested or ≥40. Churn via `git log` (90 days). |
-| `internal/run` | `--run`: Go `go test -json -cover` (per test + avg package coverage), pytest JUnit XML, npm test exit code. Injectable `Exec`. |
+| `internal/coverage` | Parsers: LCOV, Cobertura, JaCoCo, Clover, Go profile, SimpleCov, llvm-cov JSON, V8 dir (`NODE_V8_COVERAGE`; skips transpiled files, accepts Node strip-types' appended sourceURL). `Find` = known report locations; `Match` maps report paths to sources (exact, then unique longest suffix). |
+| `internal/run` | `--run` for all stacks with coverage. Exec(ctx, dir, env, name, args) → stdout, stderr, err. Python uses embedded `pycov.py` (stdlib sys.monitoring/settrace → LCOV). Node: jest/vitest lcov, else NODE_V8_COVERAGE. Fresh-report cutoff = start − 2s (coarse fs clock). |
 | `internal/report` | Report struct, findings, Markdown + JSON. Projects with no files are hidden. |
 | `testdata/polyglot` | Fixture: Go + Node + Python, openapi + proto, compose, CI, node_modules, generated file |
 
 ## Verified
-- `go vet`, `go test ./...` (6 packages) pass.
+- `go vet`, `go test ./...` (10 packages) pass.
 - Real runs: Pointbreak (56 tests, 71.1% coverage), stripe-usage-billing (11 tests, 45.9%), the demos folder (6 repos, 3 stacks, 0.13 s), Go stdlib (8,079 files, 13 s, 12 MB).
 
 ## Next
-1. Coverage for every language: read LCOV, Cobertura, JaCoCo, Clover and Go profiles; detect Rust, .NET, Kotlin, Swift, C/C++, Elixir, Dart, Scala.
+1. Live-verify runners on machines with cargo, dotnet, mvn/gradle, php, ruby, mix, dart, swift, cmake (only Go, Python, Node verified live so far).
 2. Phase 2: test generation for risky/changed files + mutation testing (go-mutesting / Stryker / mutmut / PIT) to keep only tests that catch planted bugs; per-file approval hook.
 3. Before selling: confirm a payment provider that pays out to Bangladesh (Payoneer route).
 4. Possible: per-language risk keyword tuning; skip comments/strings for areas.

@@ -38,7 +38,7 @@ func TestParseGoJSON(t *testing.T) {
 	}
 	want := []string{"x/a.TestBad", "x/c (package failed)"}
 	if !reflect.DeepEqual(res.Failures, want) {
-		t.Errorf("failures: %v (x/a's package failure is explained by TestBad; x/c failed to build)", res.Failures)
+		t.Errorf("failures: %v", res.Failures)
 	}
 }
 
@@ -61,41 +61,147 @@ func TestParseJUnit(t *testing.T) {
 	}
 }
 
-func TestRunnerDispatch(t *testing.T) {
-	var calls []string
-	fake := func(ctx context.Context, dir, name string, args ...string) ([]byte, error) {
-		calls = append(calls, filepath.Base(dir)+": "+name+" "+strings.Join(args, " "))
-		switch name {
-		case "go":
-			return []byte(goEvents), errors.New("exit status 1")
-		case "npm":
-			return nil, errors.New("exit status 1: 2 tests failed")
+// fakeExec answers each tool with canned output, the way the real tool prints its summary.
+type fakeExec struct {
+	calls []string
+	out   map[string]string // tool name -> stdout
+	err   map[string]string // tool name -> stderr
+	fail  map[string]bool
+	write map[string]func(args []string) // side effects, e.g. writing a coverage file
+}
+
+func (f *fakeExec) exec(ctx context.Context, dir string, env []string, name string, args ...string) ([]byte, []byte, error) {
+	f.calls = append(f.calls, name+" "+strings.Join(args, " "))
+	if w := f.write[name]; w != nil {
+		w(args)
+	}
+	var err error
+	if f.fail[name] {
+		err = errors.New("exit status 1")
+	}
+	return []byte(f.out[name]), []byte(f.err[name]), err
+}
+
+func flagValue(args []string, prefix string) string {
+	for i, a := range args {
+		if strings.HasPrefix(a, prefix+"=") {
+			return strings.TrimPrefix(a, prefix+"=")
 		}
-		return nil, nil
+		if a == prefix && i+1 < len(args) {
+			return args[i+1]
+		}
 	}
-	r := Runner{Exec: fake, TempDir: t.TempDir()}
-	g := r.Run("/ws", detect.Project{Name: "orders", Path: "orders", Stack: detect.Go})
-	if !g.Ran || g.Failed != 1 || g.Detail != "per-test" || g.Coverage != 60.5 || g.Duration == "" {
-		t.Errorf("go: %+v", g)
+	return ""
+}
+
+func TestSummariesForEveryStack(t *testing.T) {
+	cases := []struct {
+		stack, testCmd, tool, stdout, stderr string
+		fail                                 bool
+		passed, failed, skipped              int
+	}{
+		{detect.Rust, "cargo test", "cargo", "test result: ok. 4 passed; 0 failed; 1 ignored\n\ntest result: FAILED. 2 passed; 1 failed; 0 ignored\n", "", true, 6, 1, 1},
+		{detect.DotNet, "dotnet test", "dotnet", "Passed!  - Failed:     0, Passed:    12, Skipped:     2, Total:    14", "", false, 12, 0, 2},
+		{detect.Ruby, "bundle exec rspec", "bundle", "Finished in 0.1s\n10 examples, 2 failures, 1 pending\n", "", true, 7, 2, 1},
+		{detect.Ruby, "bundle exec rake test", "bundle", "5 runs, 9 assertions, 1 failures, 0 errors, 1 skips\n", "", true, 3, 1, 1},
+		{detect.PHP, "vendor/bin/phpunit", "phpunit", "OK (8 tests, 20 assertions)\n", "", false, 8, 0, 0},
+		{detect.PHP, "vendor/bin/phpunit", "phpunit", "FAILURES!\nTests: 9, Assertions: 15, Failures: 2, Skipped: 1.\n", "", true, 6, 2, 1},
+		{detect.Elixir, "mix test", "mix", "Finished in 0.2 seconds\n2 doctests, 10 tests, 1 failure, 3 excluded\n\n[TOTAL]  81.25%\n", "", true, 11, 1, 3},
+		{detect.Dart, "dart test", "dart", "00:01 +5: loading\n00:02 +9 ~1 -2: Some tests failed.\n", "", true, 9, 2, 1},
+		{detect.Swift, "swift test", "swift", "", "Executed 7 tests, with 1 failure (0 unexpected) in 0.1s\n", true, 6, 1, 0},
+		{detect.Scala, "sbt test", "sbt", "[info] Passed: Total 5, Failed 1, Errors 0, Passed 4\n", "", true, 4, 1, 0},
 	}
-	n := r.Run("/ws", detect.Project{Name: "web", Path: "web", Stack: detect.Node, TestCmd: "npm test"})
-	if !n.Ran || n.Failed != 1 || n.Detail != "exit code only" {
-		t.Errorf("node: %+v", n)
+	for _, c := range cases {
+		f := &fakeExec{out: map[string]string{c.tool: c.stdout}, err: map[string]string{c.tool: c.stderr}, fail: map[string]bool{c.tool: c.fail}}
+		r := Runner{Exec: f.exec, TempDir: t.TempDir(), LookPath: func(string) (string, error) { return "", errors.New("no") }}
+		res := r.Run(t.TempDir(), detect.Project{Name: c.stack, Path: ".", Stack: c.stack, TestCmd: c.testCmd})
+		if !res.Ran || res.Passed != c.passed || res.Failed != c.failed || res.Skipped != c.skipped {
+			t.Errorf("%s (%s): got %d/%d/%d ran=%v detail=%q, want %d/%d/%d", c.stack, c.testCmd, res.Passed, res.Failed, res.Skipped, res.Ran, res.Detail, c.passed, c.failed, c.skipped)
+		}
+		if c.stack == detect.Elixir && res.Coverage != 81.25 {
+			t.Errorf("mix total coverage: %v", res.Coverage)
+		}
 	}
-	none := r.Run("/ws", detect.Project{Name: "web2", Path: "web2", Stack: detect.Node})
-	if none.Ran || !strings.Contains(none.Detail, "no test script") {
-		t.Errorf("node without script must not run: %+v", none)
+}
+
+func TestCoverageFilesAreCollected(t *testing.T) {
+	root := t.TempDir()
+	// .NET: coverlet writes TestResults/<guid>/coverage.cobertura.xml under --results-directory
+	f := &fakeExec{
+		out: map[string]string{"dotnet": "Passed!  - Failed: 0, Passed: 3, Skipped: 0"},
+		write: map[string]func([]string){"dotnet": func(args []string) {
+			dir := filepath.Join(flagValue(args, "--results-directory"), "a1b2")
+			_ = os.MkdirAll(dir, 0o755)
+			_ = os.WriteFile(filepath.Join(dir, "coverage.cobertura.xml"), []byte(`<coverage line-rate="0.5"><packages><package><classes>
+<class filename="src/Calc.cs"><lines><line number="1" hits="1"/><line number="2" hits="0"/></lines></class></classes></package></packages></coverage>`), 0o644)
+		}},
 	}
-	java := r.Run("/ws", detect.Project{Name: "j", Path: "j", Stack: detect.Java, TestCmd: "mvn test"})
-	if java.Ran || !strings.Contains(java.Detail, "mvn test") {
-		t.Errorf("java is not run yet: %+v", java)
+	res := Runner{Exec: f.exec, TempDir: t.TempDir()}.Run(root, detect.Project{Name: "app", Path: ".", Stack: detect.DotNet})
+	if res.Coverage != 50 || !strings.Contains(res.CoverageSource, "coverlet") || res.Cov == nil {
+		t.Errorf("dotnet coverage: %+v", res)
 	}
-	py := r.Run("/ws", detect.Project{Name: "b", Path: "billing", Stack: detect.Python, TestCmd: "python -m pytest"})
-	if !py.Ran || py.Failed != 1 || !strings.Contains(py.Failures[0], "no report") {
-		t.Errorf("pytest with no report must count as a failure: %+v", py)
+
+	// Ruby: SimpleCov writes coverage/.resultset.json during the run
+	f = &fakeExec{
+		out: map[string]string{"bundle": "3 examples, 0 failures"},
+		write: map[string]func([]string){"bundle": func([]string) {
+			_ = os.MkdirAll(filepath.Join(root, "coverage"), 0o755)
+			_ = os.WriteFile(filepath.Join(root, "coverage", ".resultset.json"), []byte(`{"RSpec":{"coverage":{"/app/lib/a.rb":{"lines":[1,0,null,1]}}}}`), 0o644)
+		}},
 	}
-	if len(calls) != 3 {
-		t.Errorf("only go, npm and pytest should execute: %v", calls)
+	res = Runner{Exec: f.exec, TempDir: t.TempDir()}.Run(root, detect.Project{Name: "gem", Path: ".", Stack: detect.Ruby, TestCmd: "bundle exec rspec"})
+	if res.Coverage != 66.6 || !strings.Contains(res.CoverageSource, "SimpleCov") {
+		t.Errorf("ruby coverage: %+v", res)
+	}
+}
+
+func TestStaleReportsAreNotUsed(t *testing.T) {
+	root := t.TempDir()
+	old := filepath.Join(root, "coverage", "lcov.info")
+	_ = os.MkdirAll(filepath.Dir(old), 0o755)
+	_ = os.WriteFile(old, []byte("SF:a.c\nDA:1,1\nend_of_record\n"), 0o644)
+	past := time.Now().Add(-48 * time.Hour)
+	_ = os.Chtimes(old, past, past)
+	_ = os.MkdirAll(filepath.Join(root, "build"), 0o755)
+	_ = os.WriteFile(filepath.Join(root, "build", "CTestTestfile.cmake"), []byte("#"), 0o644)
+	f := &fakeExec{out: map[string]string{"ctest": "100% tests passed, 0 tests failed out of 4\n"}}
+	res := Runner{Exec: f.exec, TempDir: t.TempDir()}.Run(root, detect.Project{Name: "c", Path: ".", Stack: detect.CPP, TestCmd: "ctest --test-dir build"})
+	if res.Passed != 4 || res.Cov != nil || res.Coverage != -1 {
+		t.Errorf("a report older than the run must not count as this run's coverage: %+v", res)
+	}
+	noBuild := Runner{Exec: f.exec, TempDir: t.TempDir()}.Run(t.TempDir(), detect.Project{Name: "c", Path: ".", Stack: detect.CPP, TestCmd: "ctest --test-dir build"})
+	if noBuild.Ran || !strings.Contains(noBuild.Detail, "cmake -B build") {
+		t.Errorf("C++ without a build folder must explain, not run: %+v", noBuild)
+	}
+}
+
+func TestNodePicksCoverageStrategy(t *testing.T) {
+	for script, want := range map[string]string{
+		"jest":                    "--coverageReporters=lcov",
+		"node --test test/":       "npm test --silent",
+		"jest --ci && eslint src": "npm test --silent",
+	} {
+		dir := t.TempDir()
+		_ = os.WriteFile(filepath.Join(dir, "package.json"), []byte(`{"scripts":{"test":"`+script+`"}}`), 0o644)
+		f := &fakeExec{}
+		Runner{Exec: f.exec, TempDir: t.TempDir()}.Run(dir, detect.Project{Name: "w", Path: ".", Stack: detect.Node, TestCmd: "npm test"})
+		if len(f.calls) != 1 || !strings.Contains(f.calls[0], want) {
+			t.Errorf("script %q: calls %v, want %q", script, f.calls, want)
+		}
+	}
+}
+
+func TestJavaReadsFreshSurefireReports(t *testing.T) {
+	root := t.TempDir()
+	_ = os.WriteFile(filepath.Join(root, "pom.xml"), []byte("<project/>"), 0o644)
+	f := &fakeExec{write: map[string]func([]string){"mvn": func([]string) {
+		d := filepath.Join(root, "target", "surefire-reports")
+		_ = os.MkdirAll(d, 0o755)
+		_ = os.WriteFile(filepath.Join(d, "TEST-a.xml"), []byte(`<testsuite><testcase name="a"/><testcase name="b"><failure/></testcase></testsuite>`), 0o644)
+	}}}
+	res := Runner{Exec: f.exec, TempDir: t.TempDir()}.Run(root, detect.Project{Name: "j", Path: ".", Stack: detect.Java})
+	if res.Passed != 1 || res.Failed != 1 || res.Detail != "per-test" || !strings.HasPrefix(res.Command, "mvn") {
+		t.Errorf("maven: %+v", res)
 	}
 }
 
@@ -106,7 +212,7 @@ func TestRealGoProject(t *testing.T) {
 	dir := t.TempDir()
 	files := map[string]string{
 		"go.mod":       "module demo\n\ngo 1.23\n",
-		"calc.go":      "package demo\n\nfunc Add(a, b int) int { return a + b }\n\nfunc Sub(a, b int) int { return a - b }\n",
+		"calc.go":      "package demo\n\nfunc Add(a, b int) int { return a + b }\n\nfunc Sub(a, b int) int { return a - b }\n\nfunc Unused() int { return 42 }\n",
 		"calc_test.go": "package demo\n\nimport \"testing\"\n\nfunc TestAdd(t *testing.T) {\n\tif Add(1, 2) != 3 {\n\t\tt.Fatal(\"add\")\n\t}\n}\n\nfunc TestSubIsWrong(t *testing.T) {\n\tif Sub(3, 1) != 3 {\n\t\tt.Fatal(\"planted failure\")\n\t}\n}\n",
 	}
 	for n, b := range files {
@@ -115,7 +221,73 @@ func TestRealGoProject(t *testing.T) {
 		}
 	}
 	res := Runner{Exec: RealExec, Timeout: 2 * time.Minute}.Run(dir, detect.Project{Name: "demo", Path: ".", Stack: detect.Go})
-	if res.Passed != 1 || res.Failed != 1 || res.Failures[0] != "demo.TestSubIsWrong" || res.Coverage <= 0 {
+	if res.Passed != 1 || res.Failed != 1 || res.Failures[0] != "demo.TestSubIsWrong" || res.Duration == "" {
 		t.Errorf("real go run: %+v", res)
+	}
+	if res.Cov == nil || len(res.Cov.Files) != 1 || res.Coverage <= 0 || res.Coverage >= 100 || res.CoverageSource != "go test -coverprofile" {
+		t.Errorf("per-file coverage from the profile: %+v %+v", res, res.Cov)
+	}
+}
+
+func TestRealPythonUnittestWithStdlibCoverage(t *testing.T) {
+	if _, err := exec.LookPath("python3"); err != nil {
+		t.Skip("python3 not installed")
+	}
+	dir := t.TempDir()
+	_ = os.MkdirAll(filepath.Join(dir, "app"), 0o755)
+	_ = os.WriteFile(filepath.Join(dir, "app", "__init__.py"), nil, 0o644)
+	_ = os.WriteFile(filepath.Join(dir, "app", "calc.py"), []byte("def add(a, b):\n    return a + b\n\n\ndef never():\n    x = 1\n    return x\n"), 0o644)
+	_ = os.WriteFile(filepath.Join(dir, "test_calc.py"), []byte("import unittest\nfrom app.calc import add\n\n\nclass T(unittest.TestCase):\n    def test_add(self):\n        self.assertEqual(add(1, 2), 3)\n\n    def test_bad(self):\n        self.assertEqual(add(1, 1), 3)\n\n    @unittest.skip('later')\n    def test_skip(self):\n        pass\n"), 0o644)
+	res := Runner{Exec: RealExec, Timeout: time.Minute}.Run(dir, detect.Project{Name: "py", Path: ".", Stack: detect.Python, TestCmd: "python -m unittest"})
+	if res.Passed != 1 || res.Failed != 1 || res.Skipped != 1 {
+		t.Errorf("unittest counts: %+v", res)
+	}
+	var calc *struct{ c, t int }
+	if res.Cov != nil {
+		for _, f := range res.Cov.Files {
+			if strings.HasSuffix(f.Path, filepath.Join("app", "calc.py")) {
+				calc = &struct{ c, t int }{f.Covered, f.Total}
+			}
+		}
+	}
+	// def add, return a+b, def never covered; x = 1 and return x not: 3 of 5 executable lines
+	if calc == nil || calc.c != 3 || calc.t != 5 {
+		t.Errorf("calc.py coverage: %+v (report %+v)", calc, res.Cov)
+	}
+}
+
+func TestRealNodeTestWithV8Coverage(t *testing.T) {
+	if _, err := exec.LookPath("npm"); err != nil {
+		t.Skip("npm not installed")
+	}
+	dir := t.TempDir()
+	_ = os.WriteFile(filepath.Join(dir, "package.json"), []byte(`{"name":"w","type":"module","scripts":{"test":"node --test"}}`), 0o644)
+	_ = os.MkdirAll(filepath.Join(dir, "src"), 0o755)
+	_ = os.WriteFile(filepath.Join(dir, "src", "cart.js"), []byte("export function add(cart, id) {\n  return [...cart, id];\n}\n\nexport function clear() {\n  const empty = [];\n  return empty;\n}\n"), 0o644)
+	_ = os.WriteFile(filepath.Join(dir, "cart.test.js"), []byte("import test from 'node:test';\nimport assert from 'node:assert';\nimport { add } from './src/cart.js';\n\ntest('adds', () => { assert.deepEqual(add([], 'a'), ['a']); });\ntest('fails', () => { assert.equal(1, 2); });\n"), 0o644)
+	res := Runner{Exec: RealExec, Timeout: time.Minute}.Run(dir, detect.Project{Name: "w", Path: ".", Stack: detect.Node, TestCmd: "npm test"})
+	if res.Passed != 1 || res.Failed != 1 || res.Detail != "summary" {
+		t.Errorf("node:test counts: %+v", res)
+	}
+	var cart [2]int
+	found := false
+	if res.Cov != nil {
+		for _, f := range res.Cov.Files {
+			if strings.HasSuffix(f.Path, filepath.Join("src", "cart.js")) {
+				cart, found = [2]int{f.Covered, f.Total}, true
+			}
+		}
+	}
+	// add's 2 lines and clear's signature line run; clear's body (2 lines) does not
+	if !found || cart[1] != 5 || cart[0] != 3 {
+		t.Errorf("cart.js V8 coverage: %v found=%v source=%q", cart, found, res.CoverageSource)
+	}
+}
+
+func TestMissingPytestIsNotATestFailure(t *testing.T) {
+	f := &fakeExec{err: map[string]string{"python3": "ImportError: No module named pytest"}, fail: map[string]bool{"python3": true}}
+	res := Runner{Exec: f.exec, TempDir: t.TempDir(), LookPath: func(string) (string, error) { return "/usr/bin/python3", nil }}.Run(t.TempDir(), detect.Project{Name: "p", Path: ".", Stack: detect.Python, TestCmd: "python -m pytest"})
+	if res.Ran || res.Failed != 0 || !strings.Contains(res.Detail, "pip install pytest") {
+		t.Errorf("missing pytest: %+v", res)
 	}
 }

@@ -24,6 +24,15 @@ type ProjectSummary struct {
 	TestedShare float64     `json:"tested_share"` // share of source lines in files that have tests
 	APITests    bool        `json:"api_tests"`    // tests that exercise HTTP/RPC endpoints were found
 	Run         *run.Result `json:"run,omitempty"`
+	Coverage    *Coverage   `json:"coverage,omitempty"`
+}
+
+// Coverage is a project's measured line coverage.
+type Coverage struct {
+	Percent float64 `json:"percent"`
+	Source  string  `json:"source"`        // tool or report file
+	Age     string  `json:"age,omitempty"` // age of a pre-existing report; empty when measured by this scan
+	Files   int     `json:"files"`         // source files the report covered
 }
 
 // Report is the full scan result.
@@ -39,7 +48,7 @@ type Report struct {
 }
 
 // Build assembles a report. results may be nil (tests were not run).
-func Build(ws *detect.Workspace, invs []inventory.Inventory, risks []risk.Item, results map[string]run.Result, now time.Time) *Report {
+func Build(ws *detect.Workspace, invs []inventory.Inventory, risks []risk.Item, results map[string]run.Result, covs map[string]*Coverage, now time.Time) *Report {
 	r := &Report{Root: ws.Root, Generated: now.Format("2006-01-02 15:04"), Risks: risks, Specs: ws.Specs, Compose: ws.Compose, CI: ws.CI}
 	for _, inv := range invs {
 		if len(inv.Sources) == 0 && len(inv.TestFiles) == 0 {
@@ -54,6 +63,7 @@ func Build(ws *detect.Workspace, invs []inventory.Inventory, risks []risk.Item, 
 			res := res
 			s.Run = &res
 		}
+		s.Coverage = covs[inv.Project.Path]
 		r.Projects = append(r.Projects, s)
 	}
 	r.Findings = findings(r)
@@ -153,13 +163,13 @@ func (r *Report) Markdown(top int) string {
 	if ran {
 		b.WriteString(", test suites run with --run")
 	}
-	b.WriteString(".\n\n## Projects\n\n| Project | Stack | Test framework | Source files | Test files | Untested files | Lines in tested files | Tests |\n|---|---|---|---|---|---|---|---|\n")
+	b.WriteString(".\n\n## Projects\n\n| Project | Stack | Test framework | Source files | Test files | Untested files | Lines in tested files | Line coverage | Tests |\n|---|---|---|---|---|---|---|---|---|\n")
 	for _, p := range r.Projects {
 		fw := strings.Join(p.Frameworks, ", ")
 		if fw == "" {
 			fw = "none found"
 		}
-		fmt.Fprintf(&b, "| %s (`%s`) | %s | %s | %d | %d | %d | %.0f%% | %s |\n", p.Name, p.Path, p.Stack, fw, p.SourceFiles, p.TestFiles, p.Untested, p.TestedShare*100, runCell(p.Run))
+		fmt.Fprintf(&b, "| %s (`%s`) | %s | %s | %d | %d | %d | %.0f%% | %s | %s |\n", p.Name, p.Path, p.Stack, fw, p.SourceFiles, p.TestFiles, p.Untested, p.TestedShare*100, covCell(p.Coverage), runCell(p.Run))
 	}
 
 	if len(r.Findings) > 0 {
@@ -196,9 +206,20 @@ func (r *Report) Markdown(top int) string {
 
 	b.WriteString("\n## Not covered by this scan\n\n" +
 		"- \"Tested\" means a matching test file exists, not that the tests are good. Mutation testing (planned) checks that.\n" +
-		"- Line coverage appears only when tests were run with `--run` and the stack reports it (Go today).\n" +
+		"- Line coverage comes from this run (`--run`) or from the newest coverage report found in the project; old reports are marked with their age.\n" +
 		"- End-to-end, performance and security testing are out of scope for this phase.\n")
 	return b.String()
+}
+
+func covCell(c *Coverage) string {
+	if c == nil {
+		return "unknown"
+	}
+	s := fmt.Sprintf("%.1f%% (%s", c.Percent, c.Source)
+	if c.Age != "" {
+		s += ", " + c.Age + " old"
+	}
+	return s + ")"
 }
 
 func runCell(res *run.Result) string {
@@ -206,6 +227,9 @@ func runCell(res *run.Result) string {
 		return "not run"
 	}
 	if !res.Ran {
+		if strings.HasPrefix(res.Detail, "not run") {
+			return res.Detail
+		}
 		return "not run: " + res.Detail
 	}
 	cell := fmt.Sprintf("%d passed, %d failed", res.Passed, res.Failed)
@@ -217,9 +241,6 @@ func runCell(res *run.Result) string {
 	}
 	if res.Skipped > 0 {
 		cell += fmt.Sprintf(", %d skipped", res.Skipped)
-	}
-	if res.Coverage >= 0 {
-		cell += fmt.Sprintf(", %.1f%% coverage", res.Coverage)
 	}
 	return cell
 }

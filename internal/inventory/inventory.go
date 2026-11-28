@@ -23,9 +23,10 @@ const (
 
 // File is one first-party source file.
 type File struct {
-	Path   string `json:"path"` // relative to the workspace root
-	Lines  int    `json:"lines"`
-	Tested string `json:"tested"`
+	Path     string   `json:"path"` // relative to the workspace root
+	Lines    int      `json:"lines"`
+	Tested   string   `json:"tested"`
+	Coverage *float64 `json:"coverage,omitempty"` // measured line coverage in percent, when a report covers this file
 }
 
 // Inventory is one project's files.
@@ -68,6 +69,13 @@ var exts = map[string][]string{
 	detect.Java:   {".java", ".kt"},
 	detect.PHP:    {".php"},
 	detect.Ruby:   {".rb"},
+	detect.Rust:   {".rs"},
+	detect.DotNet: {".cs", ".fs", ".vb"},
+	detect.Scala:  {".scala", ".sc"},
+	detect.Swift:  {".swift"},
+	detect.CPP:    {".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx"},
+	detect.Elixir: {".ex", ".exs"},
+	detect.Dart:   {".dart"},
 }
 
 // Build inventories every project in ws. Folders that belong to a nested project are left
@@ -129,9 +137,16 @@ func build(ws *detect.Workspace, p detect.Project, roots map[string]bool) Invent
 			}
 			return nil
 		}
+		if p.Stack == detect.Elixir && strings.HasSuffix(d.Name(), ".exs") {
+			return nil // config and scripts; only test .exs files count, and those were handled above
+		}
 		lines, generated := countLines(path)
 		if generated || lines == 0 {
 			return nil
+		}
+		if p.Stack == detect.Rust && hasInlineTests(path) {
+			// unit tests live in the same file (#[cfg(test)] mod tests)
+			testKeys[normalise(d.Name())+"#inline:"+rel] = true
 		}
 		sources = append(sources, src{rel: rel, dir: fdir, key: normalise(d.Name()), lines: lines})
 		return nil
@@ -145,7 +160,7 @@ func build(ws *detect.Workspace, p detect.Project, roots map[string]bool) Invent
 		}
 		noExt := strings.TrimSuffix(s.rel, filepath.Ext(s.rel))
 		switch {
-		case testKeys[key] || imported[noExt] || (filepath.Base(noExt) == "index" && imported[filepath.ToSlash(filepath.Dir(noExt))]):
+		case testKeys[key] || testKeys[s.key+"#inline:"+s.rel] || imported[noExt] || (filepath.Base(noExt) == "index" && imported[filepath.ToSlash(filepath.Dir(noExt))]):
 			f.Tested = Direct
 		case p.Stack == detect.Go && goTestDirs[s.dir]:
 			f.Tested = Package
@@ -212,6 +227,8 @@ func hasExt(name string, list []string) bool {
 func skipFile(name string) bool {
 	n := strings.ToLower(name)
 	return strings.HasSuffix(n, ".d.ts") || strings.Contains(n, ".config.") || strings.HasSuffix(n, ".pb.go") ||
+		strings.HasSuffix(n, ".g.dart") || strings.HasSuffix(n, ".freezed.dart") || strings.HasSuffix(n, ".designer.cs") ||
+		strings.HasSuffix(n, ".g.cs") || n == "assemblyinfo.cs" || n == "package.swift" || n == "build.rs" || n == "mix.exs" ||
 		strings.HasSuffix(n, "_gen.go") || strings.HasSuffix(n, ".gen.go") || strings.HasSuffix(n, "_mock.go") ||
 		n == "__init__.py" || n == "conftest.py" || n == "setup.py" || n == "manage.py"
 }
@@ -232,8 +249,41 @@ func isTest(stack, rel, name string) bool {
 		return strings.HasSuffix(name, "Test.php") || inTestDir
 	case detect.Ruby:
 		return strings.HasSuffix(n, "_spec.rb") || strings.HasSuffix(n, "_test.rb")
+	case detect.Rust:
+		return strings.HasPrefix(rel+"/", "tests/") || strings.Contains("/"+rel, "/tests/") || strings.HasSuffix(n, "_test.rs")
+	case detect.DotNet:
+		return strings.HasSuffix(n, "tests.cs") || strings.HasSuffix(n, "test.cs") || strings.HasSuffix(n, "tests.fs") || strings.HasSuffix(n, "test.fs") ||
+			dirLooksLikeTests(rel)
+	case detect.Scala:
+		return strings.Contains(rel, "src/test/") || strings.HasSuffix(name, "Spec.scala") || strings.HasSuffix(name, "Test.scala") || strings.HasSuffix(name, "Suite.scala")
+	case detect.Swift:
+		return strings.HasPrefix(rel+"/", "Tests/") || strings.Contains("/"+rel, "/Tests/") || strings.HasSuffix(name, "Tests.swift")
+	case detect.CPP:
+		return inTestDir || strings.HasSuffix(strings.TrimSuffix(n, filepath.Ext(n)), "_test") || strings.HasPrefix(n, "test_") ||
+			strings.HasSuffix(strings.TrimSuffix(name, filepath.Ext(name)), "Test")
+	case detect.Elixir:
+		return strings.HasSuffix(n, "_test.exs") || (inTestDir && strings.HasSuffix(n, ".exs"))
+	case detect.Dart:
+		return strings.HasSuffix(n, "_test.dart") || inTestDir
 	}
 	return false
+}
+
+// dirLooksLikeTests matches .NET test projects such as tests/Api.Tests/… or Orders.UnitTests/….
+func dirLooksLikeTests(rel string) bool {
+	for _, seg := range strings.Split(filepath.ToSlash(filepath.Dir(rel)), "/") {
+		l := strings.ToLower(seg)
+		if l == "test" || l == "tests" || strings.HasSuffix(l, ".tests") || strings.HasSuffix(l, ".test") ||
+			strings.HasSuffix(l, ".unittests") || strings.HasSuffix(l, ".integrationtests") || strings.HasSuffix(l, "tests") {
+			return true
+		}
+	}
+	return false
+}
+
+func hasInlineTests(path string) bool {
+	data, err := os.ReadFile(path)
+	return err == nil && strings.Contains(string(data), "#[cfg(test)]")
 }
 
 // normalise turns cart.test.ts, test_tax.py, OrderServiceTest.java and order_test.go into the
@@ -255,7 +305,7 @@ func normalise(name string) string {
 		break
 	}
 	n = strings.TrimPrefix(n, "test_")
-	for _, s := range []string{"_test", "_spec", "Tests", "Test"} {
+	for _, s := range []string{"_test", "_spec", "Tests", "Test", "Spec", "Suite"} {
 		if strings.HasSuffix(n, s) && len(n) > len(s) {
 			n = strings.TrimSuffix(n, s)
 			break

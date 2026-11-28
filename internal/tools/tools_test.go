@@ -15,12 +15,12 @@ import (
 func fixtureTools(t *testing.T, execs *[]string) map[string]mcp.Tool {
 	t.Helper()
 	root, _ := filepath.Abs("../../testdata/polyglot")
-	fake := func(ctx context.Context, dir, name string, args ...string) ([]byte, error) {
+	fake := func(ctx context.Context, dir string, env []string, name string, args ...string) ([]byte, []byte, error) {
 		*execs = append(*execs, filepath.Base(dir)+":"+name)
 		if name == "go" {
-			return []byte(`{"Action":"pass","Package":"p","Test":"TestTotal"}` + "\n" + `{"Action":"output","Package":"p","Output":"coverage: 100.0% of statements\n"}`), nil
+			return []byte(`{"Action":"pass","Package":"p","Test":"TestTotal"}` + "\n" + `{"Action":"output","Package":"p","Output":"coverage: 100.0% of statements\n"}`), nil, nil
 		}
-		return nil, nil
+		return nil, nil, nil
 	}
 	cfg := Config{Root: root, Runner: run.Runner{Exec: fake, TempDir: t.TempDir()}, Now: func() time.Time { return time.Date(2026, 11, 28, 0, 0, 0, 0, time.UTC) }}
 	out := map[string]mcp.Tool{}
