@@ -19,6 +19,10 @@ Tools (all read-only except `qa_run_tests`):
 | `qa_api` | Which API operations (OpenAPI/Swagger/proto) tests cover; generated cases |
 | `qa_env` | Start/stop a throwaway docker-compose environment |
 | `qa_api_probe` | Test a running local server against its contract |
+| `qa_init` | Set up `.breakwater/` and record a baseline |
+| `qa_changes` | What changed and which tests it affects (read-only) |
+| `qa_test_changes` | Run only affected tests; diff coverage |
+| `qa_contracts` | Breaking contract changes and their callers |
 
 Rules:
 1. Start with `qa_scan` unless the question is narrow.
@@ -28,3 +32,4 @@ Rules:
 5. Prove the tests with `qa_mutate`; add a test for every surviving mutant or explain why it is equivalent.
 6. If a test exposes a real bug in the code, report it; don't change the code to make the test pass.
 7. For APIs, prefer a throwaway environment from `qa_env` and always tear it down. Only send writes (`allow_writes`) against it or with the user's OK.
+8. After a feature or fix, prefer `qa_changes` / `qa_test_changes` over running everything; report diff coverage and untested changed lines.

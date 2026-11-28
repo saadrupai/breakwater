@@ -11,9 +11,21 @@ bin/breakwater scan ~/work/my-platform --run      # also run each project's test
 bin/breakwater scan . --json --out qa.json        # machine-readable
 ```
 
+## Documentation
+
+Full user docs are in [docs/](docs/README.md): [getting started](docs/getting-started.md), [the daily workflow](docs/workflow.md), [commands](docs/commands.md), [tools](docs/tools.md), [languages and coverage](docs/languages.md), [testing only what changed](docs/change-based-testing.md), [mutation testing](docs/mutation-testing.md), [API testing](docs/api-testing.md), [contracts](docs/contracts.md), [configuration](docs/configuration.md), [licensing](docs/licensing.md), [security](docs/security.md), [CLI](docs/cli.md), [troubleshooting](docs/troubleshooting.md).
+
+## The workflow in one minute
+
+1. `/qa-init` once: finds every project, runs each suite with coverage, saves a baseline in `.breakwater/`.
+2. Each session starts with one line of QA status (hook).
+3. Work on a feature or fix. When Claude finishes a task that changed untested code, you get one non-blocking reminder (hook).
+4. `/qa-changed`: runs only the affected tests (Go package graph, import chains, jest related tests, JVM classes), shows diff coverage (your changed lines no test runs), touched API endpoints and breaking contract changes with their callers.
+5. `/qa-tests <file>` writes the missing tests, each file approved by you, proven by mutation testing.
+
 ## Use it from Claude Code (or any MCP client)
 
-`breakwater mcp` serves ten tools over stdio: `qa_scan`, `qa_projects`, `qa_risks`, `qa_untested`, `qa_api` (read-only), `qa_run_tests`, `qa_test_plan`, `qa_mutate`, `qa_api_probe` and `qa_env`. The repo is also a Claude Code plugin with `/qa`, `/qa-tests <file>` and `/qa-api` commands, a skill, and a hook that asks before any test file is written.
+`breakwater mcp` serves 14 tools over stdio (see [docs/tools.md](docs/tools.md)). The repo is also a Claude Code plugin with `/qa`, `/qa-init`, `/qa-changed`, `/qa-tests <file>` and `/qa-api`, a skill, and three hooks (session status, approval before test-file writes, end-of-task reminder).
 
 Private install, from a local clone:
 ```
@@ -91,14 +103,14 @@ It skips dependencies, build output and anything your `.gitignore` excludes, gen
 
 1. **Scan + report + coverage in every language**
 2. **Tests proven by mutation testing, per-file approval**
-3. **API tests from contracts, throwaway environments** (this version)
-4. Contract tests between services; run only the tests a change affects
+3. **API tests from contracts, throwaway environments**
+4. **Change-based testing with diff coverage, contract checks between services, init/session/stop hooks** (this version)
 5. Playwright end-to-end, bug reports with repro steps, release sign-off
 
 
 ## Plans and license keys
 
-Free: scan, risk map, coverage, test runs, API coverage. Pro/Team: `qa_test_plan`, `qa_mutate`, `qa_api_probe` and `qa_env`.
+Free: scan, risk map, coverage, test runs, API coverage, setup, change detection. Pro/Team: test plans, mutation testing, testing only what changed with diff coverage, contract checks, API probing and throwaway environments. See [docs/licensing.md](docs/licensing.md).
 
 ```
 breakwater license status

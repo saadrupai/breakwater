@@ -20,6 +20,7 @@ import (
 	"github.com/saadrupai/breakwater/internal/risk"
 	"github.com/saadrupai/breakwater/internal/run"
 	"github.com/saadrupai/breakwater/internal/scan"
+	"github.com/saadrupai/breakwater/internal/state"
 )
 
 // Config binds the tools to a workspace.
@@ -556,6 +557,11 @@ func pickCompose(c Config, want string) (string, error) {
 		return "", err
 	}
 	files := res.Workspace.Compose
+	if want == "" {
+		if cfg, ok := state.LoadConfig(c.Root); ok && cfg.Compose != "" {
+			want = cfg.Compose // the team's choice in .breakwater/config.json
+		}
+	}
 	if want != "" {
 		rel := filepath.ToSlash(filepath.Clean(filepath.FromSlash(want)))
 		p, err := scan.Within(c.Root, rel)
