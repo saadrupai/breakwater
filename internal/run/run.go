@@ -60,8 +60,8 @@ type Runner struct {
 }
 
 // Run executes p's tests.
-func (r Runner) Run(root string, p detect.Project) Result {
-	res := Result{Project: p.Name, Coverage: -1}
+func (r Runner) Run(root string, p detect.Project) (res Result) {
+	res = Result{Project: p.Name, Coverage: -1}
 	dir := filepath.Join(root, filepath.FromSlash(p.Path))
 	timeout := r.Timeout
 	if timeout == 0 {

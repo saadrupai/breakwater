@@ -1,0 +1,9 @@
+{
+  "name": "breakwater",
+  "version": "0.1.0",
+  "description": "A senior QA for any codebase: finds every project, what's untested and what's riskiest, runs test suites on request, and reports what to test first.",
+  "author": { "name": "Saad Rupai" },
+  "license": "Proprietary",
+  "keywords": ["qa", "testing", "test-coverage", "risk", "microservices", "mcp"],
+  "network": { "hosts": [] }
+}

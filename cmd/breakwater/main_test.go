@@ -59,3 +59,29 @@ func TestBadInput(t *testing.T) {
 		t.Errorf("version: %q", out.String())
 	}
 }
+
+func TestMCPOverStdio(t *testing.T) {
+	in := strings.NewReader(strings.Join([]string{
+		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}`,
+		`{"jsonrpc":"2.0","method":"notifications/initialized"}`,
+		`{"jsonrpc":"2.0","id":2,"method":"tools/list"}`,
+		`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"qa_risks","arguments":{"level":"high"}}}`,
+	}, "\n") + "\n")
+	var out, errb bytes.Buffer
+	if code := mcpCmd([]string{"--workspace", fixture}, in, &out, &errb); code != 0 {
+		t.Fatalf("exit %d: %s", code, errb.String())
+	}
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	if len(lines) != 3 {
+		t.Fatalf("want 3 responses (the notification gets none), got %d:\n%s", len(lines), out.String())
+	}
+	if !strings.Contains(lines[0], `"name":"breakwater"`) || strings.Count(lines[1], `"readOnlyHint"`) != 5 {
+		t.Errorf("initialize/tools/list:\n%s\n%s", lines[0], lines[1])
+	}
+	if !strings.Contains(lines[2], "charge.go [high") || !strings.Contains(lines[2], `"isError":false`) {
+		t.Errorf("tools/call:\n%s", lines[2])
+	}
+	if code := mcpCmd([]string{"--workspace", "/no/such/dir"}, strings.NewReader(""), &out, &errb); code == 0 {
+		t.Error("a missing workspace must fail")
+	}
+}

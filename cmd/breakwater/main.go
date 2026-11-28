@@ -9,13 +9,13 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"time"
+	"path/filepath"
 
-	"github.com/saadrupai/breakwater/internal/detect"
-	"github.com/saadrupai/breakwater/internal/inventory"
-	"github.com/saadrupai/breakwater/internal/report"
+	"github.com/saadrupai/breakwater/internal/mcp"
 	"github.com/saadrupai/breakwater/internal/risk"
 	"github.com/saadrupai/breakwater/internal/run"
+	"github.com/saadrupai/breakwater/internal/scan"
+	"github.com/saadrupai/breakwater/internal/tools"
 )
 
 var version = "0.1.0-dev"
@@ -34,7 +34,9 @@ func cli(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stdout, "breakwater", version)
 		return 0
 	case "scan":
-		return scan(args[1:], stdout, stderr)
+		return scanCmd(args[1:], stdout, stderr)
+	case "mcp":
+		return mcpCmd(args[1:], os.Stdin, stdout, stderr)
 	case "help", "--help", "-h":
 		usage(stdout)
 		return 0
@@ -49,6 +51,7 @@ func usage(w io.Writer) {
 
 Usage:
   breakwater scan [dir] [flags]   scan a workspace (default: current folder) and print a QA report
+  breakwater mcp [--workspace DIR] run as an MCP server over stdio (for Claude Code, Cursor, …)
   breakwater version
 
 Flags for scan:
@@ -59,7 +62,7 @@ Flags for scan:
 `)
 }
 
-func scan(args []string, stdout, stderr io.Writer) int {
+func scanCmd(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("scan", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	doRun := fs.Bool("run", false, "run each project's test suite")
@@ -82,24 +85,15 @@ func scan(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 
-	ws, err := detect.Scan(dir)
+	res, err := scan.Do(scan.Options{
+		Dir: dir, Run: *doRun, Churn: risk.GitChurn, Runner: run.Runner{Exec: run.RealExec},
+		Progress: func(msg string) { fmt.Fprintln(stderr, msg) },
+	})
 	if err != nil {
 		fmt.Fprintln(stderr, "breakwater:", err)
 		return 1
 	}
-	invs := inventory.Build(ws)
-	risks := risk.Rank(ws.Root, invs, risk.GitChurn)
-	var results map[string]run.Result
-	if *doRun {
-		results = map[string]run.Result{}
-		runner := run.Runner{Exec: run.RealExec}
-		for _, p := range ws.Projects {
-			fmt.Fprintf(stderr, "running %s tests…\n", p.Name)
-			results[p.Path] = runner.Run(ws.Root, p)
-		}
-	}
-	rep := report.Build(ws, invs, risks, results, time.Now())
-
+	rep := res.Report
 	var body []byte
 	if *asJSON {
 		body, err = json.MarshalIndent(rep, "", "  ")
@@ -122,3 +116,38 @@ func scan(args []string, stdout, stderr io.Writer) int {
 	_, _ = stdout.Write(body)
 	return 0
 }
+
+func mcpCmd(args []string, in io.Reader, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("mcp", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	wsFlag := fs.String("workspace", "", "workspace root (default: $BREAKWATER_WORKSPACE, else the current folder)")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	root := *wsFlag
+	if root == "" {
+		root = os.Getenv("BREAKWATER_WORKSPACE")
+	}
+	if root == "" {
+		root = "."
+	}
+	abs, err := filepath.Abs(root)
+	if err != nil {
+		fmt.Fprintln(stderr, "breakwater:", err)
+		return 1
+	}
+	if st, err := os.Stat(abs); err != nil || !st.IsDir() {
+		fmt.Fprintf(stderr, "breakwater: workspace %s is not a folder\n", abs)
+		return 2
+	}
+	srv := mcp.NewServer("breakwater", version, instructions, tools.All(tools.Config{Root: abs, Churn: risk.GitChurn, Runner: run.Runner{Exec: run.RealExec}}))
+	if err := srv.Serve(in, stdout); err != nil {
+		fmt.Fprintln(stderr, "breakwater:", err)
+		return 1
+	}
+	return 0
+}
+
+const instructions = "Breakwater is a senior QA for this workspace. Start with qa_scan for the overview, " +
+	"use qa_risks and qa_untested to decide what to test first, and qa_run_tests only when the user wants tests executed (it runs project code). " +
+	"Breakwater never changes files."

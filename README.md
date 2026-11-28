@@ -11,6 +11,17 @@ bin/breakwater scan ~/work/my-platform --run      # also run each project's test
 bin/breakwater scan . --json --out qa.json        # machine-readable
 ```
 
+## Use it from Claude Code (or any MCP client)
+
+`breakwater mcp` serves five tools over stdio: `qa_scan`, `qa_projects`, `qa_risks`, `qa_untested` (all read-only) and `qa_run_tests` (executes test suites). The repo is also a Claude Code plugin with a `/qa [folder] [run]` command and a skill.
+
+Private install, from a local clone:
+```
+claude plugin marketplace add /path/to/breakwater
+claude plugin install breakwater@breakwater-local
+```
+Or for any MCP client: `{"command": "breakwater", "args": ["mcp", "--workspace", "/path/to/workspace"]}`.
+
 ## What it finds
 
 | Step | How |
@@ -44,7 +55,6 @@ It skips dependencies, build output and anything your `.gitignore` excludes, gen
 4. Contract tests between services; run only the tests a change affects
 5. Playwright end-to-end, bug reports with repro steps, release sign-off
 
-Plus an MCP server and Claude Code plugin so agents can call it.
 
 ## License
 

@@ -75,7 +75,7 @@ func TestRunnerDispatch(t *testing.T) {
 	}
 	r := Runner{Exec: fake, TempDir: t.TempDir()}
 	g := r.Run("/ws", detect.Project{Name: "orders", Path: "orders", Stack: detect.Go})
-	if !g.Ran || g.Failed != 1 || g.Detail != "per-test" || g.Coverage != 60.5 {
+	if !g.Ran || g.Failed != 1 || g.Detail != "per-test" || g.Coverage != 60.5 || g.Duration == "" {
 		t.Errorf("go: %+v", g)
 	}
 	n := r.Run("/ws", detect.Project{Name: "web", Path: "web", Stack: detect.Node, TestCmd: "npm test"})

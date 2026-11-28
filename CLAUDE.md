@@ -12,7 +12,10 @@ Paid "senior QA" product by the owner of Pointbreak. Last updated 2026-11-28: ph
 ## Layout
 | Path | What |
 |---|---|
-| `cmd/breakwater` | CLI: `scan [dir] [--run] [--json] [--top N] [--out FILE]`, `version` |
+| `cmd/breakwater` | CLI: `scan [dir] [--run] [--json] [--top N] [--out FILE]`, `mcp [--workspace DIR]`, `version` |
+| `internal/scan` | Shared pipeline for CLI and MCP; `Within` blocks path escapes |
+| `internal/mcp`, `internal/tools` | stdio MCP server (copied from the owner's Pointbreak); tools qa_scan, qa_projects, qa_risks, qa_untested (read-only) and qa_run_tests (executes tests). All 4 annotations on every tool. |
+| `.claude-plugin/`, `.mcp.json`, `scripts/mcp-launch.sh`, `commands/qa.md`, `skills/breakwater/` | Claude Code plugin (local marketplace `breakwater-local`); `claude plugin validate .` passes |
 | `internal/detect` | Find projects (go/node/python/java/php/ruby), test frameworks, specs (OpenAPI/proto), compose, CI. Respects .gitignore (`git ls-files -o -i --exclude-standard --directory`, per nested repo; `IgnoredFunc` swappable). Skips Go modules under `_` dirs. |
 | `internal/inventory` | Source vs test files per project; tested = name match, import match (JS relative imports, Python module imports; `import type` ignored), Go package-level. Skips generated/decl files. |
 | `internal/risk` | Score = log2(lines)·10 × (1+churn/5) × test factor (none 1, package .4, direct .25) × (1+.5·areas). Areas: money/auth/data/concurrency, whole-word regex on camelCase-split path-inside-project + code. High = untested+sensitive or score ≥100; medium = untested or ≥40. Churn via `git log` (90 days). |
@@ -25,7 +28,7 @@ Paid "senior QA" product by the owner of Pointbreak. Last updated 2026-11-28: ph
 - Real runs: Pointbreak (56 tests, 71.1% coverage), stripe-usage-billing (11 tests, 45.9%), the demos folder (6 repos, 3 stacks, 0.13 s), Go stdlib (8,079 files, 13 s, 12 MB).
 
 ## Next
-1. MCP server + Claude Code plugin (reuse Pointbreak's stdlib MCP server, owner's own MIT code).
+1. Coverage for every language: read LCOV, Cobertura, JaCoCo, Clover and Go profiles; detect Rust, .NET, Kotlin, Swift, C/C++, Elixir, Dart, Scala.
 2. Phase 2: test generation for risky/changed files + mutation testing (go-mutesting / Stryker / mutmut / PIT) to keep only tests that catch planted bugs; per-file approval hook.
 3. Before selling: confirm a payment provider that pays out to Bangladesh (Payoneer route).
 4. Possible: per-language risk keyword tuning; skip comments/strings for areas.
