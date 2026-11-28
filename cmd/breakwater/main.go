@@ -10,8 +10,10 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
+	"github.com/saadrupai/breakwater/internal/changes"
 	"github.com/saadrupai/breakwater/internal/env"
 	"github.com/saadrupai/breakwater/internal/inventory"
 	"github.com/saadrupai/breakwater/internal/license"
@@ -19,6 +21,7 @@ import (
 	"github.com/saadrupai/breakwater/internal/risk"
 	"github.com/saadrupai/breakwater/internal/run"
 	"github.com/saadrupai/breakwater/internal/scan"
+	"github.com/saadrupai/breakwater/internal/state"
 	"github.com/saadrupai/breakwater/internal/tools"
 )
 
@@ -161,13 +164,23 @@ func mcpCmd(args []string, in io.Reader, stdout, stderr io.Writer) int {
 const instructions = "Breakwater is a senior QA for this workspace. Start with qa_scan for the overview, " +
 	"use qa_risks and qa_untested to decide what to test first, qa_test_plan before writing tests for a file, and qa_mutate afterwards to prove the tests catch bugs. " +
 	"For APIs: qa_api shows which endpoints are tested, qa_env starts a throwaway environment, qa_api_probe tests a running local server against its contract. " +
+	"Day to day: qa_init once, then qa_changes / qa_test_changes to test only what changed, and qa_contracts when an API contract changes. " +
 	"qa_run_tests, qa_mutate and qa_test_plan with run=true execute project code: use them when the user wants tests run. " +
 	"Breakwater never changes the user's files; show every test file to the user before writing it."
 
 // hookCmd implements Claude Code hooks. "pre-write" asks the user before any test file is written
 // or edited, so every generated test is reviewed one file at a time.
 func hookCmd(args []string, in io.Reader, stdout io.Writer) int {
-	if len(args) == 0 || args[0] != "pre-write" {
+	if len(args) == 0 {
+		return 0
+	}
+	switch args[0] {
+	case "session-start":
+		return sessionStartHook(in, stdout)
+	case "stop":
+		return stopHook(in, stdout)
+	case "pre-write":
+	default:
 		return 0 // unknown hooks never block
 	}
 	var ev struct {
@@ -240,4 +253,140 @@ func licenseCmd(args []string, stdout, stderr io.Writer) int {
 	}
 	fmt.Fprintf(stderr, "breakwater: unknown license command %q\n", action)
 	return 2
+}
+
+type hookInput struct {
+	Cwd            string `json:"cwd"`
+	StopHookActive bool   `json:"stop_hook_active"`
+}
+
+func readHookInput(in io.Reader) hookInput {
+	var h hookInput
+	_ = json.NewDecoder(in).Decode(&h)
+	if h.Cwd == "" {
+		h.Cwd, _ = os.Getwd()
+	}
+	return h
+}
+
+// changedCode returns code files changed in the workspace, using the same bases as qa_changes.
+func changedCode(root string) changes.Set {
+	cfg, _ := state.LoadConfig(root)
+	bl, _ := state.LoadBaseline(root)
+	repos := changes.QuickRepos(root)
+	return changes.Detect(root, repos, changes.PickBases(root, repos, "", cfg.Base, bl.Commits)).CodeOnly()
+}
+
+func names(set changes.Set, n int) string {
+	var out []string
+	for i, f := range set.Files {
+		if i == n {
+			out = append(out, fmt.Sprintf("+%d more", len(set.Files)-n))
+			break
+		}
+		out = append(out, f.Path)
+	}
+	return strings.Join(out, ", ")
+}
+
+var projectMarkers = []string{"go.mod", "package.json", "pyproject.toml", "setup.py", "requirements.txt", "pom.xml", "build.gradle", "build.gradle.kts", "Cargo.toml", "composer.json", "Gemfile", "mix.exs", "pubspec.yaml", "Package.swift", "CMakeLists.txt", "build.sbt"}
+
+func looksLikeCode(dir string) bool {
+	for _, m := range projectMarkers {
+		if _, err := os.Stat(filepath.Join(dir, m)); err == nil {
+			return true
+		}
+		if matches, _ := filepath.Glob(filepath.Join(dir, "*", m)); len(matches) > 0 {
+			return true
+		}
+	}
+	if matches, _ := filepath.Glob(filepath.Join(dir, "*.sln")); len(matches) > 0 {
+		return true
+	}
+	return false
+}
+
+// sessionStartHook adds one line of QA status to a new Claude Code session.
+func sessionStartHook(in io.Reader, stdout io.Writer) int {
+	h := readHookInput(in)
+	root, ok := state.Find(h.Cwd)
+	var msg string
+	switch {
+	case ok:
+		bl, has := state.LoadBaseline(root)
+		set := changedCode(root)
+		msg = "Breakwater: "
+		if has {
+			cov := []string{}
+			for name, p := range bl.Projects {
+				if p.Coverage >= 0 {
+					cov = append(cov, fmt.Sprintf("%s %.0f%%", name, p.Coverage))
+				}
+			}
+			sortStrings(cov)
+			msg += "baseline from " + bl.Created
+			if len(cov) > 0 {
+				msg += " (coverage: " + strings.Join(firstNames(cov, 4), ", ") + ")"
+			}
+			msg += ". "
+		} else {
+			msg += "set up, but no baseline yet (run /qa-init). "
+		}
+		if len(set.Files) > 0 {
+			msg += fmt.Sprintf("%d code files changed since the base: %s. Use /qa-changed to test only what changed.", len(set.Files), names(set, 4))
+		} else {
+			msg += "No code changes since the base."
+		}
+	case looksLikeCode(h.Cwd):
+		msg = "Breakwater is installed but not set up for this workspace. /qa-init records a QA baseline (tests + coverage); afterwards /qa-changed tests only what you change."
+	default:
+		return 0
+	}
+	_ = json.NewEncoder(stdout).Encode(map[string]any{"hookSpecificOutput": map[string]any{"hookEventName": "SessionStart", "additionalContext": msg}})
+	return 0
+}
+
+// stopHook reminds, once per change set and without blocking, to test code changed in this task.
+func stopHook(in io.Reader, stdout io.Writer) int {
+	h := readHookInput(in)
+	if h.StopHookActive {
+		return 0
+	}
+	root, ok := state.Find(h.Cwd)
+	if !ok {
+		return 0
+	}
+	cfg, _ := state.LoadConfig(root)
+	if cfg.OnStop != "remind" {
+		return 0
+	}
+	set := changedCode(root)
+	if len(set.Files) == 0 {
+		return 0
+	}
+	hash := set.Hash(root)
+	hs := state.LoadHooks(root)
+	if hash == hs.LastRunHash || hash == hs.LastRemindHash {
+		return 0
+	}
+	hs.LastRemindHash = hash
+	_ = state.SaveHooks(root, hs)
+	msg := fmt.Sprintf("Breakwater: %d code files changed and not tested since (%s). Run /qa-changed to test only what you touched.", len(set.Files), names(set, 3))
+	_ = json.NewEncoder(stdout).Encode(map[string]any{"systemMessage": msg})
+	return 0
+}
+
+func sortStrings(s []string) {
+	for i := 1; i < len(s); i++ {
+		for j := i; j > 0 && s[j] < s[j-1]; j-- {
+			s[j], s[j-1] = s[j-1], s[j]
+		}
+	}
+}
+
+func firstNames(s []string, n int) []string {
+	if len(s) > n {
+		return append(append([]string{}, s[:n]...), fmt.Sprintf("+%d", len(s)-n))
+	}
+	return s
 }

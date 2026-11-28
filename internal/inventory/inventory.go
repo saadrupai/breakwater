@@ -411,3 +411,9 @@ func LooksLikeTest(path string) bool {
 	}
 	return false
 }
+
+// ImportsOf returns the first-party files a file imports (workspace-relative, no extension), for
+// Node and Python. Used to follow import chains from changed code to the tests that reach it.
+func ImportsOf(stack, root, rel, projectPath string) []string {
+	return importsOf(stack, root, rel, projectPath)
+}

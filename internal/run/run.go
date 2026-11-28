@@ -65,6 +65,13 @@ type Runner struct {
 	LookPath func(string) (string, error)
 }
 
+// Scope narrows a run to the tests a change affects. Paths are relative to the project folder.
+type Scope struct {
+	GoPackages []string // import paths
+	TestFiles  []string // test files (Python, JVM)
+	Related    []string // changed source files (jest --findRelatedTests)
+}
+
 type job struct {
 	r     Runner
 	ctx   context.Context
@@ -72,6 +79,7 @@ type job struct {
 	tmp   string
 	start time.Time
 	res   *Result
+	scope *Scope
 }
 
 func (j *job) exec(env []string, name string, args ...string) ([]byte, []byte, error) {
@@ -97,7 +105,10 @@ func (j *job) exists(rel string) bool {
 }
 
 // Run executes p's tests.
-func (r Runner) Run(root string, p detect.Project) (res Result) {
+func (r Runner) Run(root string, p detect.Project) Result { return r.RunScoped(root, p, nil) }
+
+// RunScoped runs only the tests in scope where the stack allows it (nil = everything).
+func (r Runner) RunScoped(root string, p detect.Project, scope *Scope) (res Result) {
 	res = Result{Project: p.Name, Coverage: -1}
 	timeout := r.Timeout
 	if timeout == 0 {
@@ -119,7 +130,7 @@ func (r Runner) Run(root string, p detect.Project) (res Result) {
 		return res
 	}
 	defer os.RemoveAll(tmp)
-	j := &job{r: r, ctx: ctx, dir: filepath.Join(root, filepath.FromSlash(p.Path)), tmp: tmp, start: time.Now(), res: &res}
+	j := &job{r: r, ctx: ctx, dir: filepath.Join(root, filepath.FromSlash(p.Path)), tmp: tmp, start: time.Now(), res: &res, scope: scope}
 	defer func() {
 		res.Duration = time.Since(j.start).Round(time.Millisecond).String()
 		if res.Cov != nil && len(res.Cov.Files) > 0 {
@@ -165,8 +176,16 @@ func (r Runner) Run(root string, p detect.Project) (res Result) {
 
 func (j *job) goTests() {
 	prof := filepath.Join(j.tmp, "cover.out")
-	j.res.Command = "go test -json -cover -coverprofile=<tmp> ./..."
-	out, stderr, err := j.exec(nil, "go", "test", "-json", "-cover", "-coverprofile="+prof, "./...")
+	pkgs := []string{"./..."}
+	if j.scope != nil && len(j.scope.GoPackages) > 0 {
+		pkgs = j.scope.GoPackages
+	}
+	j.res.Command = "go test -json -cover -coverprofile=<tmp> " + strings.Join(pkgs, " ")
+	args := append([]string{"test", "-json", "-cover", "-coverprofile=" + prof}, pkgs...)
+	if len(pkgs) > 1 || pkgs[0] != "./..." {
+		args = append([]string{"test", "-json", "-cover", "-coverpkg=./...", "-coverprofile=" + prof}, pkgs...)
+	}
+	out, stderr, err := j.exec(nil, "go", args...)
 	j.res.Ran, j.res.Detail = true, "per-test"
 	parseGoJSON(out, j.res)
 	if err != nil && j.res.Failed == 0 {
@@ -189,7 +208,12 @@ func (j *job) python(p detect.Project) {
 	if p.TestCmd == "python -m pytest" {
 		junit := filepath.Join(j.tmp, "junit.xml")
 		j.res.Command = "python -m pytest -q --junitxml=<tmp> (with Breakwater's stdlib coverage)"
-		_, stderr, err := j.exec(nil, py, helper, lcov, j.dir, "-m", "pytest", "-q", "--junitxml="+junit)
+		args := []string{helper, lcov, j.dir, "-m", "pytest", "-q", "--junitxml=" + junit}
+		if j.scope != nil && len(j.scope.TestFiles) > 0 {
+			args = append(args, j.scope.TestFiles...)
+			j.res.Command = "python -m pytest " + strings.Join(j.scope.TestFiles, " ") + " (with Breakwater's stdlib coverage)"
+		}
+		_, stderr, err := j.exec(nil, py, args...)
 		j.res.Ran, j.res.Detail = true, "per-test"
 		data, _ := os.ReadFile(junit)
 		if strings.Contains(string(stderr), "No module named pytest") {
@@ -201,7 +225,14 @@ func (j *job) python(p detect.Project) {
 		}
 	} else {
 		j.res.Command = "python -m unittest (with Breakwater's stdlib coverage)"
-		_, stderr, err := j.exec(nil, py, helper, lcov, j.dir, "-m", "unittest")
+		args := []string{helper, lcov, j.dir, "-m", "unittest"}
+		if j.scope != nil && len(j.scope.TestFiles) > 0 {
+			for _, f := range j.scope.TestFiles {
+				args = append(args, strings.ReplaceAll(strings.TrimSuffix(filepath.ToSlash(f), ".py"), "/", "."))
+			}
+			j.res.Command = "python -m unittest " + strings.Join(args[5:], " ") + " (with Breakwater's stdlib coverage)"
+		}
+		_, stderr, err := j.exec(nil, py, args...)
 		j.res.Ran, j.res.Detail = true, "summary"
 		text := string(stderr)
 		if m := lastMatch(unittestRanRE, text); m != nil {
@@ -240,7 +271,12 @@ func (j *job) node(p detect.Project) {
 	case strings.HasPrefix(script, "jest") && !strings.Contains(script, "&&"):
 		// jest transforms code, so ask jest itself for coverage
 		j.res.Command = "npm test -- --coverage (lcov)"
-		_, stderr, err := j.exec(nil, "npm", "test", "--silent", "--", "--coverage", "--coverageReporters=lcov", "--coverageDirectory="+jestDir)
+		args := []string{"test", "--silent", "--", "--coverage", "--coverageReporters=lcov", "--coverageDirectory=" + jestDir}
+		if j.scope != nil && len(j.scope.Related) > 0 {
+			args = append(append(args, "--findRelatedTests"), j.scope.Related...)
+			j.res.Command = "npm test -- --findRelatedTests " + strings.Join(j.scope.Related, " ") + " --coverage"
+		}
+		_, stderr, err := j.exec(nil, "npm", args...)
 		jestSummary(j.res, stderr, err)
 		j.useReport(filepath.Join(jestDir, "lcov.info"), "jest --coverage")
 	case strings.HasPrefix(script, "vitest") && !strings.Contains(script, "&&") && j.exists("node_modules/@vitest/coverage-v8"):
@@ -350,6 +386,19 @@ func (j *job) jvm() {
 		name, args = "./gradlew", []string{"test", "--console=plain"}
 	default:
 		name, args = "gradle", []string{"test", "--console=plain"}
+	}
+	if j.scope != nil && len(j.scope.TestFiles) > 0 {
+		var classes []string
+		for _, f := range j.scope.TestFiles {
+			classes = append(classes, strings.TrimSuffix(filepath.Base(f), filepath.Ext(f)))
+		}
+		if strings.Contains(name, "mvn") {
+			args = append(args, "-Dtest="+strings.Join(classes, ","), "-Dsurefire.failIfNoSpecifiedTests=false")
+		} else {
+			for _, c := range classes {
+				args = append(args, "--tests", c)
+			}
+		}
 	}
 	j.res.Command = name + " " + strings.Join(args, " ")
 	_, stderr, err := j.exec(nil, name, args...)

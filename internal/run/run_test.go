@@ -293,3 +293,37 @@ func TestMissingPytestIsNotATestFailure(t *testing.T) {
 		t.Errorf("missing pytest: %+v", res)
 	}
 }
+
+func TestScopedCommands(t *testing.T) {
+	cases := []struct {
+		p     detect.Project
+		scope Scope
+		files map[string]string
+		want  string
+	}{
+		{detect.Project{Stack: detect.Go}, Scope{GoPackages: []string{"shop/cart", "shop/api"}}, nil, "go test -json -cover -coverpkg=./... -coverprofile="},
+		{detect.Project{Stack: detect.Python, TestCmd: "python -m pytest"}, Scope{TestFiles: []string{"tests/test_orders.py"}}, nil, "-m pytest -q --junitxml="},
+		{detect.Project{Stack: detect.Python, TestCmd: "python -m unittest"}, Scope{TestFiles: []string{"tests/test_orders.py"}}, nil, "-m unittest tests.test_orders"},
+		{detect.Project{Stack: detect.Node, TestCmd: "npm test"}, Scope{Related: []string{"src/cart.ts"}}, map[string]string{"package.json": `{"scripts":{"test":"jest"}}`}, "--findRelatedTests src/cart.ts"},
+		{detect.Project{Stack: detect.Java}, Scope{TestFiles: []string{"src/test/java/a/CartTest.java"}}, map[string]string{"pom.xml": "<project/>"}, "-Dtest=CartTest -Dsurefire.failIfNoSpecifiedTests=false"},
+	}
+	for _, c := range cases {
+		dir := t.TempDir()
+		for n, b := range c.files {
+			_ = os.WriteFile(filepath.Join(dir, n), []byte(b), 0o644)
+		}
+		f := &fakeExec{}
+		sc := c.scope
+		Runner{Exec: f.exec, TempDir: t.TempDir(), LookPath: func(string) (string, error) { return "/x", nil }}.RunScoped(dir, detect.Project{Name: "p", Path: ".", Stack: c.p.Stack, TestCmd: c.p.TestCmd}, &sc)
+		joined := strings.Join(f.calls, "\n")
+		if !strings.Contains(joined, c.want) {
+			t.Errorf("%s: calls %q, want %q", c.p.Stack, joined, c.want)
+		}
+		if c.p.Stack == detect.Python && c.p.TestCmd == "python -m pytest" && !strings.Contains(joined, "tests/test_orders.py") {
+			t.Errorf("pytest should get the test file: %q", joined)
+		}
+		if c.p.Stack == detect.Go && !strings.Contains(joined, "shop/cart shop/api") {
+			t.Errorf("go should get the packages: %q", joined)
+		}
+	}
+}

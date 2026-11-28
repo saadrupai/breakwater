@@ -28,6 +28,11 @@ Paid "senior QA" product by the owner of Pointbreak. Last updated 2026-11-28: ph
 | `internal/apispec` | OpenAPI 3 / Swagger 2 / proto → operations; local $ref, allOf merge, oneOf first, 3.1 nullable. |
 | `internal/apitest` | Measure (API coverage by path regex + method within 3 lines; gRPC by name), Generate (cases), Probe (localhost only, safe-by-default, dropped connection = crash, response schema check). |
 | `internal/env` | compose up/down under `breakwater-<hex>`, `ps --format json` ports, waits for HTTP readiness (skips DB ports), Down refuses other names. `BREAKWATER_DOCKER_TESTS=1` runs the real nginx test. |
+| `internal/changes` | git changes (merge-base with main, else baseline commit, plus uncommitted/untracked; `.breakwater/` ignored), affected tests per stack (Go `go list` reverse deps, Node/Python import graph, jest related, JVM classes, else suite), diff coverage (trivial lines skipped), touched API routes, QuickRepos for hooks. |
+| `internal/contract` | Spec diff (breaking vs safe, HTTP + protobuf wire rules) and consumers in other projects. |
+| `internal/state` | `.breakwater/` config.json (committable), baseline.json + state.json (git-ignored). |
+| `internal/tools/flow.go` | qa_init (free), qa_changes (free), qa_test_changes (Pro), qa_contracts (Pro). |
+| hooks | SessionStart (status or suggest /qa-init), PreToolUse (ask before test-file writes), Stop (one non-blocking reminder per change set; respects stop_hook_active and on_stop). |
 | `testdata/polyglot` | Fixture: Go + Node + Python, openapi + proto, compose, CI, node_modules, generated file |
 
 ## License keys
@@ -40,6 +45,6 @@ Paid "senior QA" product by the owner of Pointbreak. Last updated 2026-11-28: ph
 
 ## Next
 1. Live-verified 2026-11-29 in official Docker images: rust, elixir, cpp, java/maven, ruby, php, dart, dotnet, swift (harness in the job tmp, not committed). Not yet live: Gradle, Kotlin, Scala/sbt, Flutter, jest/vitest coverage paths.
-2. Phase 2 and 3 done (phase 3: qa_api, qa_api_probe, qa_env, /qa-api). Next phase 4: contract tests between services; run only the tests a change affects.
+2. Phases 2-4 done (phase 4: /qa-init, /qa-changed, change-based testing, diff coverage, contract checks, session/stop hooks). User docs in docs/. Next: phase 5 (Playwright E2E, bug repro reports, release sign-off).
 3. Before selling: confirm a payment provider that pays out to Bangladesh (Payoneer route).
 4. Possible: per-language risk keyword tuning; skip comments/strings for areas.

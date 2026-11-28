@@ -75,7 +75,7 @@ func TestMCPOverStdio(t *testing.T) {
 	if len(lines) != 3 {
 		t.Fatalf("want 3 responses (the notification gets none), got %d:\n%s", len(lines), out.String())
 	}
-	if !strings.Contains(lines[0], `"name":"breakwater"`) || strings.Count(lines[1], `"readOnlyHint"`) != 10 {
+	if !strings.Contains(lines[0], `"name":"breakwater"`) || strings.Count(lines[1], `"readOnlyHint"`) != 14 {
 		t.Errorf("initialize/tools/list:\n%s\n%s", lines[0], lines[1])
 	}
 	if !strings.Contains(lines[2], "charge.go [high") || !strings.Contains(lines[2], `"isError":false`) {
@@ -105,5 +105,32 @@ func TestPreWriteHookAsksOnlyForTestFiles(t *testing.T) {
 	var out bytes.Buffer
 	if hookCmd([]string{"pre-write"}, strings.NewReader("not json"), &out) != 0 || out.Len() != 0 {
 		t.Error("bad input must never block")
+	}
+}
+
+func TestSessionStartHook(t *testing.T) {
+	plain := t.TempDir()
+	var out bytes.Buffer
+	if sessionStartHook(strings.NewReader(`{"cwd":"`+plain+`"}`), &out) != 0 || out.Len() != 0 {
+		t.Errorf("a folder with no code stays silent: %q", out.String())
+	}
+	code := t.TempDir()
+	_ = os.WriteFile(filepath.Join(code, "go.mod"), []byte("module x\n"), 0o644)
+	out.Reset()
+	sessionStartHook(strings.NewReader(`{"cwd":"`+code+`"}`), &out)
+	if !strings.Contains(out.String(), "/qa-init") || !strings.Contains(out.String(), `"hookEventName":"SessionStart"`) {
+		t.Errorf("not set up: suggest /qa-init: %q", out.String())
+	}
+	_ = os.MkdirAll(filepath.Join(code, ".breakwater"), 0o755)
+	_ = os.WriteFile(filepath.Join(code, ".breakwater", "config.json"), []byte(`{"version":1}`), 0o644)
+	_ = os.WriteFile(filepath.Join(code, ".breakwater", "baseline.json"), []byte(`{"created":"2026-11-29 10:00","projects":{"x":{"coverage":81.5}}}`), 0o644)
+	out.Reset()
+	sessionStartHook(strings.NewReader(`{"cwd":"`+code+`"}`), &out)
+	if !strings.Contains(out.String(), "baseline from 2026-11-29 10:00 (coverage: x 82%)") {
+		t.Errorf("set up: show baseline: %q", out.String())
+	}
+	out.Reset()
+	if stopHook(strings.NewReader(`{"cwd":"`+code+`","stop_hook_active":true}`), &out) != 0 || out.Len() != 0 {
+		t.Error("never re-trigger while a stop hook is already active")
 	}
 }

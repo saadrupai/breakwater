@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/saadrupai/breakwater/internal/yamlite"
@@ -60,11 +61,18 @@ type Operation struct {
 
 // Spec is one contract file.
 type Spec struct {
-	File       string      `json:"file"`
-	Format     string      `json:"format"` // openapi3, swagger2, proto
-	Title      string      `json:"title,omitempty"`
-	BasePath   string      `json:"base_path,omitempty"` // path prefix from servers / basePath
-	Operations []Operation `json:"operations"`
+	File       string                      `json:"file"`
+	Format     string                      `json:"format"` // openapi3, swagger2, proto
+	Title      string                      `json:"title,omitempty"`
+	BasePath   string                      `json:"base_path,omitempty"` // path prefix from servers / basePath
+	Operations []Operation                 `json:"operations"`
+	Messages   map[string]map[string]Field `json:"messages,omitempty"` // proto: message -> field name -> field
+}
+
+// Field is one protobuf message field.
+type Field struct {
+	Number int    `json:"number"`
+	Type   string `json:"type"`
 }
 
 // Load reads a spec file.
@@ -321,6 +329,8 @@ func (r *resolver) schema(v any, depth int) *Schema {
 var (
 	protoPkgRE     = regexp.MustCompile(`(?m)^\s*package\s+([\w.]+)\s*;`)
 	protoServiceRE = regexp.MustCompile(`(?s)service\s+(\w+)\s*\{(.*?)\n\}`)
+	protoMessageRE = regexp.MustCompile(`(?s)message\s+(\w+)\s*\{(.*?)\n\}`)
+	protoFieldRE   = regexp.MustCompile(`(?m)^\s*(repeated\s+|optional\s+)?([\w.]+(?:<[\w., ]+>)?)\s+(\w+)\s*=\s*(\d+)`)
 	protoRPCRE     = regexp.MustCompile(`rpc\s+(\w+)\s*\(\s*(stream\s+)?([\w.]+)\s*\)\s*returns\s*\(\s*(stream\s+)?([\w.]+)\s*\)`)
 )
 
@@ -330,6 +340,19 @@ func parseProto(src, file string) *Spec {
 	pkg := ""
 	if m := protoPkgRE.FindStringSubmatch(src); m != nil {
 		pkg = m[1] + "."
+	}
+	s.Messages = map[string]map[string]Field{}
+	for _, m := range protoMessageRE.FindAllStringSubmatch(src, -1) {
+		fields := map[string]Field{}
+		for _, f := range protoFieldRE.FindAllStringSubmatch(m[2], -1) {
+			n, _ := strconv.Atoi(f[4])
+			typ := f[2]
+			if f[1] != "" {
+				typ = strings.TrimSpace(f[1]) + " " + typ
+			}
+			fields[f[3]] = Field{Number: n, Type: typ}
+		}
+		s.Messages[m[1]] = fields
 	}
 	for _, svc := range protoServiceRE.FindAllStringSubmatch(src, -1) {
 		for _, rpc := range protoRPCRE.FindAllStringSubmatch(svc[2], -1) {
