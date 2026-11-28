@@ -3,7 +3,7 @@
 Paid "senior QA" product by the owner of Pointbreak. Last updated 2026-11-28: phase 1 done locally.
 
 ## Hard rules
-- **Private and paid.** Proprietary license. Never push, publish, list or share without the owner's explicit OK for that step. No public GitHub repo.
+- **Private and paid.** Proprietary license. Remote: private repo git@github.com:saadrupai/breakwater.git (created 2026-11-29 with the owner's OK). Pushing to it is a backup; never make it public, publish, list or share without the owner's explicit OK.
 - No Claude/AI attribution in commits.
 - Go standard library only.
 - Read-only by default. Only `--run` executes project code (the project's own test suites).
