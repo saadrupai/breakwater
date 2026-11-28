@@ -480,7 +480,46 @@ func (j *job) swift() {
 		return total - failed, failed, 0
 	})
 	if out, _, perr := j.exec(nil, "swift", "test", "--show-codecov-path"); perr == nil {
-		j.useReport(strings.TrimSpace(string(out)), "swift test --enable-code-coverage")
+		if j.useReport(strings.TrimSpace(string(out)), "swift test --enable-code-coverage") {
+			return
+		}
+	}
+	j.swiftExport()
+}
+
+// swiftExport covers the case SwiftPM skips: when a test fails it writes no coverage JSON, but the
+// raw profile is there, so merge it and export with the toolchain's own llvm-cov.
+func (j *job) swiftExport() {
+	raws, _ := filepath.Glob(filepath.Join(j.dir, ".build", "*", "codecov", "*.profraw"))
+	more, _ := filepath.Glob(filepath.Join(j.dir, ".build", "*", "*", "codecov", "*.profraw"))
+	raws = append(raws, more...)
+	bins, _ := filepath.Glob(filepath.Join(j.dir, ".build", "*", "*.xctest"))
+	if len(raws) == 0 || len(bins) == 0 {
+		return
+	}
+	bin := bins[0]
+	if st, err := os.Stat(bin); err == nil && st.IsDir() { // macOS bundle
+		bin = filepath.Join(bin, "Contents", "MacOS", strings.TrimSuffix(filepath.Base(bin), ".xctest"))
+	}
+	prof := filepath.Join(j.tmp, "swift.profdata")
+	tool := func(name string, args ...string) ([]byte, error) {
+		if j.has(name) {
+			out, _, err := j.exec(nil, name, args...)
+			return out, err
+		}
+		out, _, err := j.exec(nil, "xcrun", append([]string{name}, args...)...)
+		return out, err
+	}
+	if _, err := tool("llvm-profdata", append([]string{"merge", "-sparse", "-o", prof}, raws...)...); err != nil {
+		return
+	}
+	out, err := tool("llvm-cov", "export", "-summary-only", "-instr-profile", prof, bin)
+	if err != nil || len(out) == 0 {
+		return
+	}
+	js := filepath.Join(j.tmp, "swift-cov.json")
+	if os.WriteFile(js, out, 0o600) == nil {
+		j.useReport(js, "llvm-cov export (swift test with failures)")
 	}
 }
 

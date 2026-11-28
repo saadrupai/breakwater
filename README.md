@@ -68,7 +68,7 @@ It skips dependencies, build output and anything your `.gitignore` excludes, gen
 
 - This repo's fixture (`testdata/polyglot`: Go + Node + Python, specs, compose, CI).
 - Real projects: Go, Node (node:test, TypeScript run by Node) and Python repos, scanned together in 0.13 s; with `--run` (all suites + coverage) in 3.6 s.
-- Live runs with coverage verified here for Go, Python (unittest + built-in tracer) and Node (V8). Other stacks are verified with each tool's real output and report formats; their toolchains weren't installed on the build machine.
+- Live runs in each language's official Docker image against a sample with a known answer (1 pass, 1 fail, 1 skip, one unrun function): Go, Python, Node, Java/Maven (JaCoCo 60%), .NET (coverlet 60%), Ruby (SimpleCov 75%), Swift (llvm-cov 60%), Elixir (50%), Rust, C++/CTest, PHP and Dart all give the exact counts; coverage matches the hand count wherever the toolchain produces it. Rust, C++, PHP and plain Dart need cargo-llvm-cov, a coverage build, Xdebug/PCOV or Flutter for coverage.
 - Go's standard library: 8,079 files in 13 s, 12 MB of memory.
 
 ## Limits (said out loud)

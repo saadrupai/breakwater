@@ -31,7 +31,7 @@ Paid "senior QA" product by the owner of Pointbreak. Last updated 2026-11-28: ph
 - Real runs: Pointbreak (56 tests, 71.1% coverage), stripe-usage-billing (11 tests, 45.9%), the demos folder (6 repos, 3 stacks, 0.13 s), Go stdlib (8,079 files, 13 s, 12 MB).
 
 ## Next
-1. Live-verify runners on machines with cargo, dotnet, mvn/gradle, php, ruby, mix, dart, swift, cmake (only Go, Python, Node verified live so far).
+1. Live-verified 2026-11-29 in official Docker images: rust, elixir, cpp, java/maven, ruby, php, dart, dotnet, swift (harness in the job tmp, not committed). Not yet live: Gradle, Kotlin, Scala/sbt, Flutter, jest/vitest coverage paths.
 2. Phase 2 done: qa_test_plan, qa_mutate, /qa-tests, pre-write hook. Next phase 3: API tests from OpenAPI/proto, compose environments.
 3. Before selling: confirm a payment provider that pays out to Bangladesh (Payoneer route).
 4. Possible: per-language risk keyword tuning; skip comments/strings for areas.
