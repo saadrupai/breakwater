@@ -114,6 +114,7 @@ func attachCoverage(ws *detect.Workspace, invs []inventory.Inventory, results ma
 				pct = float64(int(float64(fc.Covered)/float64(fc.Total)*1000)) / 10
 			}
 			inv.Sources[k].Coverage = &pct
+			inv.Sources[k].Missed, inv.Sources[k].Hit = fc.Missed, fc.Hit
 			covered += fc.Covered
 			total += fc.Total
 		}

@@ -340,10 +340,12 @@ func (j *job) jvm() {
 	var name string
 	var args []string
 	switch {
+	// failure.ignore lets Maven finish the build (and write JaCoCo's report) when tests fail;
+	// failures are still read from Surefire's reports.
 	case j.exists("mvnw"):
-		name, args = "./mvnw", []string{"-B", "-q", "test"}
+		name, args = "./mvnw", []string{"-B", "-q", "-Dmaven.test.failure.ignore=true", "test"}
 	case j.exists("pom.xml"):
-		name, args = "mvn", []string{"-B", "-q", "test"}
+		name, args = "mvn", []string{"-B", "-q", "-Dmaven.test.failure.ignore=true", "test"}
 	case j.exists("gradlew"):
 		name, args = "./gradlew", []string{"test", "--console=plain"}
 	default:

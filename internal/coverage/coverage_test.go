@@ -233,3 +233,16 @@ func TestV8AcceptsTypeStrippedTypeScript(t *testing.T) {
 		t.Errorf("stripped TS: %+v skipped=%d err=%v", r, skipped, err)
 	}
 }
+
+func TestMissedAndHitLines(t *testing.T) {
+	r, _ := Parse([]byte(samples["istanbul/c8 lcov"].data), "x")
+	for _, f := range r.Files {
+		if f.Path == "src/cart.ts" && (len(f.Missed) != 1 || f.Missed[0] != 5 || len(f.Hit) != 2) {
+			t.Errorf("lcov lines: %+v", f)
+		}
+	}
+	g, _ := Parse([]byte("mode: set\nm/a.go:3.10,5.2 2 1\nm/a.go:7.10,9.2 1 0\n"), "g")
+	if f := g.Files[0]; len(f.Hit) != 3 || len(f.Missed) != 3 || f.Missed[0] != 7 {
+		t.Errorf("go profile lines: %+v", f)
+	}
+}

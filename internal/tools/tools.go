@@ -4,11 +4,15 @@ package tools
 import (
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
 	"github.com/saadrupai/breakwater/internal/inventory"
 	"github.com/saadrupai/breakwater/internal/mcp"
+	"github.com/saadrupai/breakwater/internal/mutate"
 	"github.com/saadrupai/breakwater/internal/risk"
 	"github.com/saadrupai/breakwater/internal/run"
 	"github.com/saadrupai/breakwater/internal/scan"
@@ -85,7 +89,7 @@ func All(c Config) []mcp.Tool {
 		},
 		{
 			Name:        "qa_projects",
-			Description: "List the projects Breakwater found (Go modules, npm packages, Python, Java, PHP and Ruby projects) with stack, test frameworks, test command, source and test file counts and the share of code in tested files.",
+			Description: "List the projects Breakwater found (Go, Node, Python, Java/Kotlin, .NET, Rust, PHP, Ruby, Scala, Swift, C/C++, Elixir, Dart) with stack, test frameworks, test command, source and test file counts and the share of code in tested files.",
 			InputSchema: obj(map[string]any{"path": str(pathDesc)}),
 			Annotations: ann("List projects", readOnly),
 			Handler: func(raw json.RawMessage) (string, error) {
@@ -257,7 +261,202 @@ func All(c Config) []mcp.Tool {
 				return strings.TrimRight(b.String(), "\n"), nil
 			},
 		},
+		{
+			Name:        "qa_test_plan",
+			Description: "Everything needed to write good tests for one source file: its project, stack, test framework and command, measured line coverage with the exact lines no test runs (with their code), the functions in the file, existing tests to follow for style, where a new test file should go, and why the file is risky. Read-only unless run is true (then the project's tests run first to get fresh coverage).",
+			InputSchema: obj(map[string]any{
+				"file": str("Source file, relative to the workspace root."),
+				"run":  map[string]any{"type": "boolean", "description": "Run the project's tests first for fresh coverage (executes project code). Default false: use the newest existing coverage report."},
+			}, "file"),
+			Annotations: ann("Test plan for a file", mcp.Annotations{ReadOnlyHint: false, DestructiveHint: false, IdempotentHint: true, OpenWorldHint: false}),
+			Handler: func(raw json.RawMessage) (string, error) {
+				a, err := decode[struct {
+					File string `json:"file"`
+					Run  bool   `json:"run"`
+				}](raw)
+				if err != nil {
+					return "", err
+				}
+				res, inv, f, err := locate(c, a.File, a.Run)
+				if err != nil {
+					return "", err
+				}
+				return testPlan(c.Root, res, inv, f), nil
+			},
+		},
+		{
+			Name:        "qa_mutate",
+			Description: "Mutation testing for one source file, in any language: plants one small bug at a time (== to !=, < to <=, + to -, && to ||, true to false) in a temporary copy of the project, runs the tests, and lists the bugs the tests did NOT catch, with line and code, so you know exactly which test to add. Never changes the user's files, but it executes the project's tests many times. Mutates only lines tests execute when coverage is known.",
+			InputSchema: obj(map[string]any{
+				"file":  str("Source file, relative to the workspace root."),
+				"limit": num("Maximum mutants to try (default 25, max 200). Spread evenly across the file."),
+			}, "file"),
+			Annotations: ann("Mutation test a file", mcp.Annotations{ReadOnlyHint: false, DestructiveHint: false, IdempotentHint: false, OpenWorldHint: false}),
+			Handler: func(raw json.RawMessage) (string, error) {
+				a, err := decode[struct {
+					File  string `json:"file"`
+					Limit int    `json:"limit"`
+				}](raw)
+				if err != nil {
+					return "", err
+				}
+				// run the tests first: fresh coverage says which lines the tests execute
+				_, inv, f, err := locate(c, a.File, true)
+				if err != nil {
+					return "", err
+				}
+				lines := map[int]bool{}
+				for _, n := range f.Hit {
+					lines[n] = true
+				}
+				r, err := mutate.Run(mutate.Options{Root: c.Root, Project: inv.Project, File: f.Path, Lines: lines, Limit: clamp(a.Limit, 25, 200), Exec: c.Runner.Exec, TempDir: c.Runner.TempDir})
+				if err != nil {
+					return "", err
+				}
+				return mutationText(r, len(lines) > 0, len(f.Missed)), nil
+			},
+		},
 	}
+}
+
+// locate scans the workspace (optionally running the file's project tests) and finds the file.
+func locate(c Config, file string, runTests bool) (*scan.Result, inventory.Inventory, inventory.File, error) {
+	rel := filepath.ToSlash(filepath.Clean(filepath.FromSlash(file)))
+	if _, err := scan.Within(c.Root, rel); err != nil {
+		return nil, inventory.Inventory{}, inventory.File{}, err
+	}
+	res, err := scan.Do(scan.Options{Dir: c.Root, Churn: c.Churn, Now: c.Now})
+	if err != nil {
+		return nil, inventory.Inventory{}, inventory.File{}, err
+	}
+	find := func(res *scan.Result) (inventory.Inventory, inventory.File, bool) {
+		for _, inv := range res.Inventories {
+			for _, f := range inv.Sources {
+				if f.Path == rel {
+					return inv, f, true
+				}
+			}
+		}
+		return inventory.Inventory{}, inventory.File{}, false
+	}
+	inv, f, ok := find(res)
+	if !ok {
+		return nil, inventory.Inventory{}, inventory.File{}, fmt.Errorf("%s is not a source file Breakwater tracks (test files, generated code and ignored folders are excluded)", rel)
+	}
+	if runTests {
+		res, err = scan.Do(scan.Options{Dir: c.Root, Run: true, Projects: []string{inv.Project.Path}, Churn: c.Churn, Runner: c.Runner, Now: c.Now})
+		if err != nil {
+			return nil, inventory.Inventory{}, inventory.File{}, err
+		}
+		inv, f, _ = find(res)
+	}
+	return res, inv, f, nil
+}
+
+var funcRE = regexp.MustCompile(`^\s*(?:export\s+)?(?:default\s+)?(?:pub(?:\([a-z]+\))?\s+)?(?:public\s+|private\s+|protected\s+|internal\s+)?(?:static\s+|async\s+|override\s+|virtual\s+|final\s+)*(?:func|def|fn|function|defp?|fun)\s+[\w(*.]|^\s*(?:public|private|protected|internal)\s+[\w<>\[\],\s]+\s+\w+\s*\(|^\s*(?:export\s+)?(?:const|let)\s+\w+\s*=\s*(?:async\s*)?\(`)
+
+func testPlan(root string, res *scan.Result, inv inventory.Inventory, f inventory.File) string {
+	var b strings.Builder
+	p := inv.Project
+	fmt.Fprintf(&b, "# Test plan: %s\n\nProject %s (%s) · frameworks %s · test command `%s`\n", f.Path, p.Name, p.Stack, orNone(p.Frameworks), orDash(p.TestCmd))
+	src, _ := os.ReadFile(filepath.Join(root, filepath.FromSlash(f.Path)))
+	lines := strings.Split(string(src), "\n")
+
+	b.WriteString("\n## Coverage\n")
+	switch {
+	case f.Coverage == nil:
+		b.WriteString("No coverage data for this file. Run qa_test_plan with run=true (or qa_run_tests) to measure it.\n")
+	default:
+		fmt.Fprintf(&b, "%.1f%% of lines run in tests (%d run, %d never run).\n", *f.Coverage, len(f.Hit), len(f.Missed))
+		if len(f.Missed) > 0 {
+			b.WriteString("\nLines no test runs:\n```\n")
+			for i, n := range f.Missed {
+				if i == 60 {
+					fmt.Fprintf(&b, "… %d more\n", len(f.Missed)-60)
+					break
+				}
+				if n >= 1 && n <= len(lines) {
+					fmt.Fprintf(&b, "%4d  %s\n", n, strings.TrimRight(lines[n-1], " \t\r"))
+				}
+			}
+			b.WriteString("```\n")
+		}
+	}
+
+	var fns []string
+	for i, l := range lines {
+		if funcRE.MatchString(l) {
+			fns = append(fns, fmt.Sprintf("%4d  %s", i+1, strings.TrimSpace(l)))
+		}
+	}
+	if len(fns) > 0 {
+		b.WriteString("\n## Functions\n```\n" + strings.Join(firstN(fns, 80), "\n") + "\n```\n")
+	}
+
+	b.WriteString("\n## Tests\n")
+	if existing := inventory.TestsFor(inv, f.Path); len(existing) > 0 {
+		b.WriteString("Existing tests to extend or copy the style of:\n")
+		for _, t := range existing {
+			fmt.Fprintf(&b, "- %s\n", t)
+		}
+	} else {
+		b.WriteString("No test file for this source yet.")
+		if len(inv.TestFiles) > 0 {
+			fmt.Fprintf(&b, " Follow the style of %s.", inv.TestFiles[0])
+		}
+		b.WriteString("\n")
+	}
+	fmt.Fprintf(&b, "Suggested place for new tests: %s\n", inventory.SuggestTestPath(p, f.Path))
+
+	for _, it := range res.Report.Risks {
+		if it.Path == f.Path {
+			fmt.Fprintf(&b, "\n## Why it matters\nRisk %s (score %.0f): %s\n", it.Level, it.Score, strings.Join(it.Reasons, ", "))
+			break
+		}
+	}
+	b.WriteString("\n## Next\n1. Write tests for the uncovered lines and the risky behaviour (boundaries, errors, empty input), in the project's framework.\n2. Show each test file to the user and write it only after they approve.\n3. Run qa_run_tests, then qa_mutate on this file; add tests for every surviving mutant.\n")
+	return b.String()
+}
+
+func mutationText(r *mutate.Result, coveredOnly bool, unrun int) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "Mutation score for %s: %.1f%% (%d caught, %d missed", r.File, r.Score, r.Killed, r.Survived)
+	if r.Invalid > 0 {
+		fmt.Fprintf(&b, ", %d didn't compile and were ignored", r.Invalid)
+	}
+	fmt.Fprintf(&b, ") · tests: `%s` (baseline %s)\n", r.Command, r.Baseline)
+	if coveredOnly {
+		b.WriteString("Only lines that tests execute were mutated.")
+		if unrun > 0 {
+			fmt.Fprintf(&b, " %d lines are never run by any test, so no bug there could be caught: write tests for them first (qa_test_plan lists them).", unrun)
+		}
+		b.WriteString("\n")
+	}
+	if r.Skipped > 0 {
+		fmt.Fprintf(&b, "%d more candidates were not tried (raise limit to test them).\n", r.Skipped)
+	}
+	if r.Note != "" {
+		b.WriteString(r.Note + "\n")
+	}
+	if r.Survived > 0 {
+		b.WriteString("\nBugs the tests did not catch. Add a test that fails for each:\n")
+		for _, m := range r.Mutants {
+			if m.Status == "survived" {
+				fmt.Fprintf(&b, "- line %d: `%s` → `%s` in `%s`\n", m.Line, m.From, m.To, m.Code)
+			}
+		}
+		b.WriteString("\nSome survivors can be equivalent (the change doesn't alter behaviour, e.g. a > b vs a >= b where equal values give the same result); say so instead of forcing a test.\n")
+	} else if r.Killed > 0 {
+		b.WriteString("\nEvery planted bug on tested lines was caught.\n")
+	}
+	return b.String()
+}
+
+func orDash(s string) string {
+	if s == "" {
+		return "none"
+	}
+	return s
 }
 
 func clamp(v, def, max int) int {

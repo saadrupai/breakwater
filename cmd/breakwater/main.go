@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/saadrupai/breakwater/internal/inventory"
 	"github.com/saadrupai/breakwater/internal/mcp"
 	"github.com/saadrupai/breakwater/internal/risk"
 	"github.com/saadrupai/breakwater/internal/run"
@@ -37,6 +38,8 @@ func cli(args []string, stdout, stderr io.Writer) int {
 		return scanCmd(args[1:], stdout, stderr)
 	case "mcp":
 		return mcpCmd(args[1:], os.Stdin, stdout, stderr)
+	case "hook":
+		return hookCmd(args[1:], os.Stdin, stdout)
 	case "help", "--help", "-h":
 		usage(stdout)
 		return 0
@@ -149,5 +152,42 @@ func mcpCmd(args []string, in io.Reader, stdout, stderr io.Writer) int {
 }
 
 const instructions = "Breakwater is a senior QA for this workspace. Start with qa_scan for the overview, " +
-	"use qa_risks and qa_untested to decide what to test first, and qa_run_tests only when the user wants tests executed (it runs project code). " +
-	"Breakwater never changes files."
+	"use qa_risks and qa_untested to decide what to test first, qa_test_plan before writing tests for a file, and qa_mutate afterwards to prove the tests catch bugs. " +
+	"qa_run_tests, qa_mutate and qa_test_plan with run=true execute project code: use them when the user wants tests run. " +
+	"Breakwater never changes the user's files; show every test file to the user before writing it."
+
+// hookCmd implements Claude Code hooks. "pre-write" asks the user before any test file is written
+// or edited, so every generated test is reviewed one file at a time.
+func hookCmd(args []string, in io.Reader, stdout io.Writer) int {
+	if len(args) == 0 || args[0] != "pre-write" {
+		return 0 // unknown hooks never block
+	}
+	var ev struct {
+		ToolName  string `json:"tool_name"`
+		ToolInput struct {
+			FilePath     string `json:"file_path"`
+			Path         string `json:"path"`
+			NotebookPath string `json:"notebook_path"`
+		} `json:"tool_input"`
+	}
+	if err := json.NewDecoder(in).Decode(&ev); err != nil {
+		return 0
+	}
+	path := ev.ToolInput.FilePath
+	if path == "" {
+		path = ev.ToolInput.Path
+	}
+	if path == "" {
+		path = ev.ToolInput.NotebookPath
+	}
+	if path == "" || !inventory.LooksLikeTest(path) {
+		return 0
+	}
+	out := map[string]any{"hookSpecificOutput": map[string]any{
+		"hookEventName":            "PreToolUse",
+		"permissionDecision":       "ask",
+		"permissionDecisionReason": "Breakwater: review this test file before it is written (" + filepath.Base(path) + ").",
+	}}
+	_ = json.NewEncoder(stdout).Encode(out)
+	return 0
+}

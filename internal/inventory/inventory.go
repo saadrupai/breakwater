@@ -27,6 +27,8 @@ type File struct {
 	Lines    int      `json:"lines"`
 	Tested   string   `json:"tested"`
 	Coverage *float64 `json:"coverage,omitempty"` // measured line coverage in percent, when a report covers this file
+	Missed   []int    `json:"missed,omitempty"`   // lines no test executed (from the coverage report)
+	Hit      []int    `json:"hit,omitempty"`      // lines tests executed
 }
 
 // Inventory is one project's files.
@@ -334,4 +336,78 @@ func countLines(path string) (int, bool) {
 		}
 	}
 	return n, false
+}
+
+// TestsFor returns the project's test files that look like they test file (same base name, or
+// for Go the same package folder).
+func TestsFor(inv Inventory, file string) []string {
+	key := normalise(filepath.Base(file))
+	dir := filepath.ToSlash(filepath.Dir(file))
+	var out []string
+	for _, t := range inv.TestFiles {
+		if normalise(filepath.Base(t)) == key || (inv.Project.Stack == detect.Go && filepath.ToSlash(filepath.Dir(t)) == dir) {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+// SuggestTestPath proposes where a new test for file goes, following each stack's convention.
+func SuggestTestPath(p detect.Project, file string) string {
+	dir := filepath.ToSlash(filepath.Dir(file))
+	base := filepath.Base(file)
+	ext := filepath.Ext(base)
+	stem := strings.TrimSuffix(base, ext)
+	proj := p.Path
+	join := func(parts ...string) string {
+		if proj == "." || proj == "" {
+			return filepath.ToSlash(filepath.Join(parts...))
+		}
+		return filepath.ToSlash(filepath.Join(append([]string{proj}, parts...)...))
+	}
+	inProj := strings.TrimPrefix(file, proj+"/")
+	switch p.Stack {
+	case detect.Go:
+		return dir + "/" + stem + "_test.go"
+	case detect.Node:
+		return dir + "/" + stem + ".test" + ext
+	case detect.Python:
+		return join("tests", "test_"+stem+".py")
+	case detect.Java:
+		if i := strings.Index(inProj, "src/main/"); i >= 0 {
+			return join(strings.Replace(filepath.Dir(inProj), "src/main/", "src/test/", 1), stem+"Test"+ext)
+		}
+		return dir + "/" + stem + "Test" + ext
+	case detect.Scala:
+		return join(strings.Replace(filepath.Dir(inProj), "src/main/", "src/test/", 1), stem+"Spec.scala")
+	case detect.Rust:
+		return file + " (inline: #[cfg(test)] mod tests at the bottom)"
+	case detect.DotNet:
+		return join("tests", stem+"Tests"+ext)
+	case detect.Ruby:
+		return join("spec", stem+"_spec.rb")
+	case detect.PHP:
+		return join("tests", stem+"Test.php")
+	case detect.Elixir:
+		return join("test", stem+"_test.exs")
+	case detect.Dart:
+		return join("test", stem+"_test.dart")
+	case detect.Swift:
+		return join("Tests", stem+"Tests.swift")
+	case detect.CPP:
+		return join("tests", stem+"_test"+ext)
+	}
+	return dir + "/" + stem + "_test" + ext
+}
+
+// LooksLikeTest reports whether path is a test file in any supported stack.
+func LooksLikeTest(path string) bool {
+	rel := filepath.ToSlash(path)
+	name := filepath.Base(rel)
+	for _, stack := range []string{detect.Go, detect.Node, detect.Python, detect.Java, detect.PHP, detect.Ruby, detect.DotNet, detect.Scala, detect.Swift, detect.CPP, detect.Elixir, detect.Dart} {
+		if hasExt(name, exts[stack]) && isTest(stack, rel, name) {
+			return true
+		}
+	}
+	return false
 }

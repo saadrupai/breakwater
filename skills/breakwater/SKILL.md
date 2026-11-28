@@ -14,9 +14,13 @@ Tools (all read-only except `qa_run_tests`):
 | `qa_risks` | Riskiest files with reasons; filter by `project` and `level` |
 | `qa_untested` | Files with no tests, per project |
 | `qa_run_tests` | Execute test suites (only when the user wants tests run) |
+| `qa_test_plan` | Before writing tests for a file: uncovered lines, functions, existing tests, where new tests go |
+| `qa_mutate` | After writing tests: plants bugs in a temp copy and lists the ones tests miss |
 
 Rules:
 1. Start with `qa_scan` unless the question is narrow.
 2. Never call `qa_run_tests` unless the user asked to run tests; it executes project code.
 3. "Tested" from the scan means a test exists for the file, not that it is good. Say so when it matters.
-4. When writing tests, start from `qa_risks` level high, follow the project's existing test style and framework, and show each new test file for approval before writing it.
+4. When writing tests, start from `qa_risks` level high, call `qa_test_plan`, follow the project's existing test style and framework, and show each new test file for approval before writing it (a hook enforces this).
+5. Prove the tests with `qa_mutate`; add a test for every surviving mutant or explain why it is equivalent.
+6. If a test exposes a real bug in the code, report it; don't change the code to make the test pass.

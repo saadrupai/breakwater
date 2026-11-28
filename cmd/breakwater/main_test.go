@@ -75,7 +75,7 @@ func TestMCPOverStdio(t *testing.T) {
 	if len(lines) != 3 {
 		t.Fatalf("want 3 responses (the notification gets none), got %d:\n%s", len(lines), out.String())
 	}
-	if !strings.Contains(lines[0], `"name":"breakwater"`) || strings.Count(lines[1], `"readOnlyHint"`) != 5 {
+	if !strings.Contains(lines[0], `"name":"breakwater"`) || strings.Count(lines[1], `"readOnlyHint"`) != 7 {
 		t.Errorf("initialize/tools/list:\n%s\n%s", lines[0], lines[1])
 	}
 	if !strings.Contains(lines[2], "charge.go [high") || !strings.Contains(lines[2], `"isError":false`) {
@@ -83,5 +83,27 @@ func TestMCPOverStdio(t *testing.T) {
 	}
 	if code := mcpCmd([]string{"--workspace", "/no/such/dir"}, strings.NewReader(""), &out, &errb); code == 0 {
 		t.Error("a missing workspace must fail")
+	}
+}
+
+func TestPreWriteHookAsksOnlyForTestFiles(t *testing.T) {
+	for path, ask := range map[string]bool{
+		"/w/cart/cart_test.go": true, "/w/web/src/cart.test.ts": true, "/w/tests/test_tax.py": true,
+		"/w/src/test/java/com/acme/CalcTest.java": true, "/w/spec/cart_spec.rb": true, "/w/tests/App.Tests/CartTests.cs": true,
+		"/w/cart/cart.go": false, "/w/src/cart.ts": false, "/w/README.md": false, "/w/contest.go": false,
+	} {
+		var out bytes.Buffer
+		in := strings.NewReader(`{"tool_name":"Write","tool_input":{"file_path":"` + path + `","content":"x"}}`)
+		if code := hookCmd([]string{"pre-write"}, in, &out); code != 0 {
+			t.Errorf("%s: exit %d", path, code)
+		}
+		got := strings.Contains(out.String(), `"permissionDecision":"ask"`)
+		if got != ask {
+			t.Errorf("%s: ask=%v, want %v (%s)", path, got, ask, out.String())
+		}
+	}
+	var out bytes.Buffer
+	if hookCmd([]string{"pre-write"}, strings.NewReader("not json"), &out) != 0 || out.Len() != 0 {
+		t.Error("bad input must never block")
 	}
 }

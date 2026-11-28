@@ -13,7 +13,7 @@ bin/breakwater scan . --json --out qa.json        # machine-readable
 
 ## Use it from Claude Code (or any MCP client)
 
-`breakwater mcp` serves five tools over stdio: `qa_scan`, `qa_projects`, `qa_risks`, `qa_untested` (all read-only) and `qa_run_tests` (executes test suites). The repo is also a Claude Code plugin with a `/qa [folder] [run]` command and a skill.
+`breakwater mcp` serves seven tools over stdio: `qa_scan`, `qa_projects`, `qa_risks`, `qa_untested` (read-only), `qa_run_tests`, `qa_test_plan` and `qa_mutate` (these run project tests). The repo is also a Claude Code plugin with `/qa [folder] [run]` and `/qa-tests <file>` commands, a skill, and a hook that asks before any test file is written.
 
 Private install, from a local clone:
 ```
@@ -43,6 +43,14 @@ Where coverage comes from:
 
 Report paths are matched to files whether they're absolute, project-relative, Go import paths or Java package paths; ambiguous names are never guessed. Measured coverage then drives the risk score: a file with a test file but 0% coverage is treated as untested.
 
+## Tests that are proven to catch bugs (phase 2)
+
+Coverage only says a line ran. Breakwater also checks that the tests would notice if that line were wrong:
+
+- `qa_test_plan <file>`: the exact lines no test runs (with their code), the functions, existing tests to copy the style of, where the new test goes, and why the file is risky.
+- `qa_mutate <file>`: mutation testing in any language. It plants one bug at a time (`==`→`!=`, `<`→`<=`, `+`→`-`, `&&`→`||`, `true`→`false`) in a **temporary copy** of the project, runs the tests, and lists every bug they missed with its line. It mutates only lines tests execute, and says how many lines no test runs, so a high score can't hide untested code. Operators inside strings and comments, generics (`List<T>`), arrows and channels are left alone; mutants that don't compile are ignored.
+- `/qa-tests <file>` in Claude Code: plan → propose → write tests one file at a time (a hook makes Claude Code ask before any test file is written) → run → mutate → close the gaps.
+
 ## What it finds
 
 | Step | How |
@@ -71,8 +79,8 @@ It skips dependencies, build output and anything your `.gitignore` excludes, gen
 
 ## Roadmap
 
-1. **Scan + report** (this version)
-2. Generate tests for changed and risky code, keep only those that catch planted bugs (mutation testing), per-file approval
+1. **Scan + report + coverage in every language**
+2. **Tests proven by mutation testing, per-file approval** (this version)
 3. API tests from OpenAPI/proto; throwaway environments from docker-compose
 4. Contract tests between services; run only the tests a change affects
 5. Playwright end-to-end, bug reports with repro steps, release sign-off

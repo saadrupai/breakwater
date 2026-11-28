@@ -22,6 +22,8 @@ Paid "senior QA" product by the owner of Pointbreak. Last updated 2026-11-28: ph
 | `internal/coverage` | Parsers: LCOV, Cobertura, JaCoCo, Clover, Go profile, SimpleCov, llvm-cov JSON, V8 dir (`NODE_V8_COVERAGE`; skips transpiled files, accepts Node strip-types' appended sourceURL). `Find` = known report locations; `Match` maps report paths to sources (exact, then unique longest suffix). |
 | `internal/run` | `--run` for all stacks with coverage. Exec(ctx, dir, env, name, args) → stdout, stderr, err. Python uses embedded `pycov.py` (stdlib sys.monitoring/settrace → LCOV). Node: jest/vitest lcov, else NODE_V8_COVERAGE. Fresh-report cutoff = start − 2s (coarse fs clock). |
 | `internal/report` | Report struct, findings, Markdown + JSON. Projects with no files are hidden. |
+| `internal/mutate` | Language-agnostic mutation testing: operators with spaces/word boundaries, skips comments/strings/generics; copies the project to temp (deps symlinked, build dirs skipped), baseline must pass, per-mutant timeout 3×baseline+10s; compile errors = invalid. |
+| `hooks/hooks.json`, `scripts/hook.sh`, `breakwater hook pre-write` | Asks before writing any test file (`inventory.LooksLikeTest`). Script never blocks (always exit 0). |
 | `testdata/polyglot` | Fixture: Go + Node + Python, openapi + proto, compose, CI, node_modules, generated file |
 
 ## Verified
@@ -30,6 +32,6 @@ Paid "senior QA" product by the owner of Pointbreak. Last updated 2026-11-28: ph
 
 ## Next
 1. Live-verify runners on machines with cargo, dotnet, mvn/gradle, php, ruby, mix, dart, swift, cmake (only Go, Python, Node verified live so far).
-2. Phase 2: test generation for risky/changed files + mutation testing (go-mutesting / Stryker / mutmut / PIT) to keep only tests that catch planted bugs; per-file approval hook.
+2. Phase 2 done: qa_test_plan, qa_mutate, /qa-tests, pre-write hook. Next phase 3: API tests from OpenAPI/proto, compose environments.
 3. Before selling: confirm a payment provider that pays out to Bangladesh (Payoneer route).
 4. Possible: per-language risk keyword tuning; skip comments/strings for areas.

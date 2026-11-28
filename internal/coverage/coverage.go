@@ -36,6 +36,8 @@ type FileCov struct {
 	Path    string `json:"path"` // as written in the report: absolute, relative, or package-qualified
 	Covered int    `json:"covered"`
 	Total   int    `json:"total"`
+	Missed  []int  `json:"missed,omitempty"` // line numbers no test executed, when the format says
+	Hit     []int  `json:"hit,omitempty"`    // line numbers tests executed, when the format says
 }
 
 // Report is one parsed coverage file.
@@ -64,11 +66,16 @@ func (ls lineSet) files() []FileCov {
 	out := make([]FileCov, 0, len(ls))
 	for f, lines := range ls {
 		fc := FileCov{Path: f, Total: len(lines)}
-		for _, hit := range lines {
+		for n, hit := range lines {
 			if hit {
 				fc.Covered++
+				fc.Hit = append(fc.Hit, n)
+			} else {
+				fc.Missed = append(fc.Missed, n)
 			}
 		}
+		sort.Ints(fc.Missed)
+		sort.Ints(fc.Hit)
 		out = append(out, fc)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
@@ -371,8 +378,8 @@ func parseClover(data []byte) (*Report, error) {
 // several test binaries are merged (covered if any binary covered them).
 func parseGoProfile(data []byte) (*Report, error) {
 	type block struct {
-		stmts int
-		hit   bool
+		stmts, from, to int
+		hit             bool
 	}
 	blocks := map[string]map[string]*block{}
 	sc := bufio.NewScanner(bytes.NewReader(data))
@@ -399,6 +406,11 @@ func parseGoProfile(data []byte) (*Report, error) {
 		b := blocks[file][fields[0]]
 		if b == nil {
 			b = &block{stmts: stmts}
+			// "5.40,7.2" = from line 5 col 40 to line 7 col 2
+			if se := strings.SplitN(fields[0], ",", 2); len(se) == 2 {
+				b.from = atoiPrefix(se[0])
+				b.to = atoiPrefix(se[1])
+			}
 			blocks[file][fields[0]] = b
 		}
 		b.hit = b.hit || count > 0
@@ -406,12 +418,25 @@ func parseGoProfile(data []byte) (*Report, error) {
 	var files []FileCov
 	for f, bs := range blocks {
 		fc := FileCov{Path: f}
+		lineHit := map[int]bool{}
 		for _, b := range bs {
 			fc.Total += b.stmts
 			if b.hit {
 				fc.Covered += b.stmts
 			}
+			for n := b.from; n > 0 && n <= b.to; n++ {
+				lineHit[n] = lineHit[n] || b.hit
+			}
 		}
+		for n, hit := range lineHit {
+			if hit {
+				fc.Hit = append(fc.Hit, n)
+			} else {
+				fc.Missed = append(fc.Missed, n)
+			}
+		}
+		sort.Ints(fc.Missed)
+		sort.Ints(fc.Hit)
 		files = append(files, fc)
 	}
 	sort.Slice(files, func(i, j int) bool { return files[i].Path < files[j].Path })
@@ -490,6 +515,14 @@ func parseLLVM(data []byte) (*Report, error) {
 	}
 	sort.Slice(files, func(i, j int) bool { return files[i].Path < files[j].Path })
 	return &Report{Files: files}, nil
+}
+
+func atoiPrefix(s string) int {
+	if i := strings.IndexByte(s, '.'); i >= 0 {
+		s = s[:i]
+	}
+	n, _ := strconv.Atoi(s)
+	return n
 }
 
 func attr(se xml.StartElement, name string) string {
