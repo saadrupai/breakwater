@@ -106,7 +106,9 @@ func TestSummariesForEveryStack(t *testing.T) {
 		{detect.Ruby, "bundle exec rake test", "bundle", "5 runs, 9 assertions, 1 failures, 0 errors, 1 skips\n", "", true, 3, 1, 1},
 		{detect.PHP, "vendor/bin/phpunit", "phpunit", "OK (8 tests, 20 assertions)\n", "", false, 8, 0, 0},
 		{detect.PHP, "vendor/bin/phpunit", "phpunit", "FAILURES!\nTests: 9, Assertions: 15, Failures: 2, Skipped: 1.\n", "", true, 6, 2, 1},
-		{detect.Elixir, "mix test", "mix", "Finished in 0.2 seconds\n2 doctests, 10 tests, 1 failure, 3 excluded\n\n[TOTAL]  81.25%\n", "", true, 11, 1, 3},
+		{detect.Elixir, "mix test", "mix", "Finished in 0.2 seconds\n2 doctests, 10 tests, 1 failure, 3 excluded\n\n[TOTAL]  81.25%\n", "", true, 8, 1, 3},
+		// Elixir 1.17's real output (captured in the official image)
+		{detect.Elixir, "mix test", "mix", "Finished in 0.01 seconds (0.00s async, 0.01s sync)\n3 tests, 1 failure, 1 skipped\n\nGenerating cover results ...\n\nPercentage | Module\n-----------|----\n    50.00% | Calc\n-----------|----\n    50.00% | Total\n", "", true, 1, 1, 1},
 		{detect.Dart, "dart test", "dart", "00:01 +5: loading\n00:02 +9 ~1 -2: Some tests failed.\n", "", true, 9, 2, 1},
 		{detect.Swift, "swift test", "swift", "", "Executed 7 tests, with 1 failure (0 unexpected) in 0.1s\n", true, 6, 1, 0},
 		{detect.Scala, "sbt test", "sbt", "[info] Passed: Total 5, Failed 1, Errors 0, Passed 4\n", "", true, 4, 1, 0},
@@ -118,7 +120,7 @@ func TestSummariesForEveryStack(t *testing.T) {
 		if !res.Ran || res.Passed != c.passed || res.Failed != c.failed || res.Skipped != c.skipped {
 			t.Errorf("%s (%s): got %d/%d/%d ran=%v detail=%q, want %d/%d/%d", c.stack, c.testCmd, res.Passed, res.Failed, res.Skipped, res.Ran, res.Detail, c.passed, c.failed, c.skipped)
 		}
-		if c.stack == detect.Elixir && res.Coverage != 81.25 {
+		if c.stack == detect.Elixir && res.Coverage != 81.25 && res.Coverage != 50 {
 			t.Errorf("mix total coverage: %v", res.Coverage)
 		}
 	}

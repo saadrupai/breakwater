@@ -440,11 +440,15 @@ func (j *job) elixir() {
 	text := string(stdout)
 	j.summary(mixRE, text, err, stderr, func(m []string) (int, int, int) {
 		total := atoi(m[1]) + atoi(m[2])
-		failed := atoi(m[3])
-		return total - failed, failed, atoi(m[4])
+		failed, skipped := atoi(m[3]), atoi(m[4])
+		return total - failed - skipped, failed, skipped
 	})
 	if m := lastMatch(mixCoverRE, text); m != nil {
-		if v, perr := strconv.ParseFloat(m[1], 64); perr == nil {
+		val := m[1]
+		if val == "" {
+			val = m[2]
+		}
+		if v, perr := strconv.ParseFloat(val, 64); perr == nil {
 			j.res.Coverage, j.res.CoverageSource = v, "mix test --cover (total only)"
 		}
 	}
@@ -452,7 +456,7 @@ func (j *job) elixir() {
 
 var (
 	mixRE      = regexp.MustCompile(`(?:(\d+) doctests?, )?(\d+) tests?, (\d+) failures?(?:, (\d+) (?:skipped|excluded))?`)
-	mixCoverRE = regexp.MustCompile(`\[TOTAL\]\s+([\d.]+)%`)
+	mixCoverRE = regexp.MustCompile(`\[TOTAL\]\s+([\d.]+)%|([\d.]+)%\s*\|\s*Total`) // old line, new table
 )
 
 func (j *job) dart(p detect.Project) {
