@@ -107,8 +107,8 @@ func flowTools(c Config) []mcp.Tool {
 				for spec, v := range b.API {
 					fmt.Fprintf(&out, "- API %s: %s operations tested\n", spec, v)
 				}
-				fmt.Fprintf(&out, "\nEnd-of-task reminders: %s.\nFrom now on: work as usual, then run /qa-changed (qa_test_changes) to test only what you touched.", cfg.OnStop)
-				return out.String(), nil
+				fmt.Fprintf(&out, "\nEnd-of-task reminders: %s.\n\nNext steps:\n1. /qa shows your riskiest untested files.\n2. Work as usual; at the end of a task you'll be reminded if changed code is untested.\n3. /qa-changed tests only what you touched and shows changed lines no test runs.", cfg.OnStop)
+				return out.String() + c.upsell("steps 3+ (testing what changed, writing proven tests, API/E2E checks, release sign-off) are Pro"), nil
 			},
 		},
 		{
@@ -127,7 +127,11 @@ func flowTools(c Config) []mcp.Tool {
 				if err != nil {
 					return "", err
 				}
-				return w.text(false), nil
+				out := w.text(false)
+				if len(w.affected) > 0 {
+					out += c.upsell("`/qa-changed` runs only these tests and shows which of your changed lines no test runs")
+				}
+				return out, nil
 			},
 		},
 		{

@@ -23,9 +23,10 @@ var PublicKey ed25519.PublicKey = mustKey(publicKeyB64)
 
 // Plans.
 const (
-	Free = "free"
-	Pro  = "pro"
-	Team = "team"
+	Free  = "free"
+	Pro   = "pro"
+	Team  = "team"
+	Trial = "trial"
 )
 
 // Claims are what a key grants.
@@ -48,7 +49,64 @@ type Status struct {
 }
 
 // Pro reports whether paid features are unlocked.
-func (s Status) Pro() bool { return s.Plan == Pro || s.Plan == Team }
+func (s Status) Pro() bool { return s.Plan == Pro || s.Plan == Team || s.Plan == Trial }
+
+// TrialDays is how long the free Pro trial lasts.
+const TrialDays = 14
+
+// PricingURL is shown in upgrade messages; set at build time with
+// -ldflags "-X github.com/saadrupai/breakwater/internal/license.PricingURL=https://…".
+var PricingURL = ""
+
+// TrialInfo is the local trial record.
+type TrialInfo struct {
+	Started string `json:"started"` // YYYY-MM-DD
+	Expires string `json:"expires"` // YYYY-MM-DD, last day of Pro
+}
+
+// TrialFile is where the trial start is recorded.
+func TrialFile() string { return filepath.Join(filepath.Dir(File()), "trial.json") }
+
+// ReadTrial returns the trial record, if a trial was ever started on this machine.
+func ReadTrial() (TrialInfo, bool) {
+	var t TrialInfo
+	data, err := os.ReadFile(TrialFile())
+	if err != nil || json.Unmarshal(data, &t) != nil || t.Expires == "" {
+		return t, false
+	}
+	return t, true
+}
+
+// StartTrial starts the one-time Pro trial. It refuses if a trial was already used here.
+func StartTrial(now time.Time) (TrialInfo, error) {
+	if t, ok := ReadTrial(); ok {
+		if exp, err := time.Parse("2006-01-02", t.Expires); err == nil && !now.After(exp.Add(24*time.Hour)) {
+			return t, fmt.Errorf("your trial is already running until %s", t.Expires)
+		}
+		return t, fmt.Errorf("the free trial on this machine ended on %s", t.Expires)
+	}
+	t := TrialInfo{Started: now.Format("2006-01-02"), Expires: now.AddDate(0, 0, TrialDays-1).Format("2006-01-02")}
+	if err := os.MkdirAll(filepath.Dir(TrialFile()), 0o700); err != nil {
+		return t, err
+	}
+	data, _ := json.Marshal(t)
+	return t, os.WriteFile(TrialFile(), data, 0o600)
+}
+
+func trialStatus(now time.Time) (Status, bool) {
+	t, ok := ReadTrial()
+	if !ok {
+		return Status{}, false
+	}
+	exp, err := time.Parse("2006-01-02", t.Expires)
+	if err != nil {
+		return Status{}, false
+	}
+	if now.After(exp.Add(24 * time.Hour)) {
+		return Status{Plan: Free, Source: TrialFile(), Problem: "the free trial ended on " + t.Expires}, true
+	}
+	return Status{Plan: Trial, Source: TrialFile(), Claims: &Claims{Plan: Trial, Subject: "trial", Seats: 1, Issued: t.Started, Expires: t.Expires}}, true
+}
 
 const prefix = "BW1."
 
@@ -120,6 +178,9 @@ func Current(now time.Time) Status {
 	if key == "" {
 		data, err := os.ReadFile(File())
 		if err != nil {
+			if ts, ok := trialStatus(now); ok {
+				return ts
+			}
 			return Status{Plan: Free}
 		}
 		key, source = string(data), File()
@@ -148,9 +209,30 @@ func Activate(key string, now time.Time) (*Claims, error) {
 func ErrPro(feature string, s Status) error {
 	msg := feature + " is a Breakwater Pro feature."
 	if s.Problem != "" {
-		msg += " Your license: " + s.Problem + "."
+		msg += " (" + s.Problem + ".)"
 	}
-	return errors.New(msg + " Activate a key with `breakwater license activate <key>` or set BREAKWATER_LICENSE.")
+	if _, used := ReadTrial(); !used {
+		msg += " Try every Pro feature free for " + fmt.Sprint(TrialDays) + " days: run `breakwater trial` in a terminal (no signup, no card)."
+	}
+	msg += " Have a key? `breakwater license activate <key>`."
+	if PricingURL != "" {
+		msg += " Plans: " + PricingURL
+	}
+	return errors.New(msg)
+}
+
+// Upsell is the one-line pointer to a Pro feature shown after a free result, or "" for Pro users.
+func Upsell(s Status, line string) string {
+	if s.Pro() {
+		return ""
+	}
+	msg := "\n\n→ " + line + " (Pro"
+	if _, used := ReadTrial(); !used {
+		msg += "; free " + fmt.Sprint(TrialDays) + "-day trial: `breakwater trial`"
+	} else if PricingURL != "" {
+		msg += ": " + PricingURL
+	}
+	return msg + ")"
 }
 
 func mustKey(b64 string) ed25519.PublicKey {

@@ -48,6 +48,17 @@ func cli(args []string, stdout, stderr io.Writer) int {
 		return hookCmd(args[1:], os.Stdin, stdout)
 	case "license":
 		return licenseCmd(args[1:], stdout, stderr)
+	case "trial":
+		t, err := license.StartTrial(time.Now())
+		if err != nil {
+			fmt.Fprintln(stderr, "breakwater:", err)
+			if license.PricingURL != "" {
+				fmt.Fprintln(stderr, "Plans:", license.PricingURL)
+			}
+			return 1
+		}
+		fmt.Fprintf(stdout, "Breakwater Pro trial started: every feature is unlocked until %s (%d days). No signup, no card.\nTry /qa-changed, /qa-tests <file>, /qa-api, /qa-e2e, /qa-bugs and /qa-release in Claude Code.\n", t.Expires, license.TrialDays)
+		return 0
 	case "help", "--help", "-h":
 		usage(stdout)
 		return 0
@@ -63,6 +74,7 @@ func usage(w io.Writer) {
 Usage:
   breakwater scan [dir] [flags]   scan a workspace (default: current folder) and print a QA report
   breakwater mcp [--workspace DIR] run as an MCP server over stdio (for Claude Code, Cursor, …)
+  breakwater trial                 start a free 14-day Pro trial (once per machine)
   breakwater license [status|activate KEY|deactivate]
   breakwater version
 
@@ -222,14 +234,25 @@ func licenseCmd(args []string, stdout, stderr io.Writer) int {
 	switch action {
 	case "status":
 		st := license.Current(time.Now())
+		if st.Plan == license.Trial {
+			fmt.Fprintf(stdout, "Breakwater Pro trial · every feature unlocked through %s\n", st.Claims.Expires)
+			return 0
+		}
 		if st.Pro() {
 			c := st.Claims
 			fmt.Fprintf(stdout, "Breakwater %s · %s · %d seat(s) · valid through %s\n", c.Plan, c.Subject, c.Seats, c.Expires)
 			return 0
 		}
-		fmt.Fprintln(stdout, "Breakwater free plan: scan, risk map, coverage and test runs. Pro adds test plans, mutation testing and API testing.")
+		fmt.Fprintln(stdout, "Breakwater free plan: scan, risk map, coverage in every language, test runs, API and E2E coverage, change detection.")
+		fmt.Fprintln(stdout, "Pro adds: testing only what changed with diff coverage, tests proven by mutation testing, API probing, E2E runs, bug reports and release sign-off.")
 		if st.Problem != "" {
-			fmt.Fprintf(stdout, "License found in %s but not usable: %s\n", st.Source, st.Problem)
+			fmt.Fprintf(stdout, "Note: %s\n", st.Problem)
+		}
+		if _, used := license.ReadTrial(); !used {
+			fmt.Fprintln(stdout, "Start a free 14-day Pro trial: breakwater trial")
+		}
+		if license.PricingURL != "" {
+			fmt.Fprintln(stdout, "Plans:", license.PricingURL)
 		}
 		return 0
 	case "activate":

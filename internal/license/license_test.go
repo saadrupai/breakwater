@@ -96,3 +96,36 @@ func TestEmbeddedKeyIsValid(t *testing.T) {
 	}
 	_ = filepath.Join
 }
+
+func TestTrialOncePerMachine(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("BREAKWATER_LICENSE", "")
+	start := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	if err := ErrPro("qa_mutate", Current(start)); !strings.Contains(err.Error(), "breakwater trial") {
+		t.Errorf("before a trial, the message offers one: %v", err)
+	}
+	tr, err := StartTrial(start)
+	if err != nil || tr.Expires != "2026-12-14" {
+		t.Fatalf("trial: %+v %v", tr, err)
+	}
+	if s := Current(start.AddDate(0, 0, 13)); !s.Pro() || s.Plan != Trial {
+		t.Errorf("day 14 is still Pro: %+v", s)
+	}
+	if _, err := StartTrial(start.AddDate(0, 0, 3)); err == nil || !strings.Contains(err.Error(), "already running") {
+		t.Errorf("can't restart a running trial: %v", err)
+	}
+	after := start.AddDate(0, 0, 15)
+	if s := Current(after); s.Pro() || !strings.Contains(s.Problem, "trial ended") {
+		t.Errorf("after the trial: %+v", s)
+	}
+	if _, err := StartTrial(after); err == nil || !strings.Contains(err.Error(), "ended") {
+		t.Errorf("one trial per machine: %v", err)
+	}
+	if err := ErrPro("qa_mutate", Current(after)); strings.Contains(err.Error(), "breakwater trial") {
+		t.Errorf("after the trial, don't offer it again: %v", err)
+	}
+	if Upsell(Status{Plan: Pro}, "x") != "" || Upsell(Status{Plan: Free}, "write tests") == "" {
+		t.Error("upsell shows for free users only")
+	}
+}

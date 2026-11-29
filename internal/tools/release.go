@@ -77,7 +77,11 @@ func phase5Tools(c Config) []mcp.Tool {
 					}
 					b.WriteString("\n")
 				}
-				return strings.TrimRight(b.String(), "\n"), nil
+				out := strings.TrimRight(b.String(), "\n")
+				if strings.Contains(out, "✗ not visited") {
+					out += c.upsell("`/qa-e2e` runs your Playwright/Cypress suite with screenshots and traces and smoke-checks the running app")
+				}
+				return out, nil
 			},
 		},
 		{

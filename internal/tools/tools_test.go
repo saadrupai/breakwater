@@ -310,3 +310,27 @@ func TestEnvToolWithFakeCompose(t *testing.T) {
 		t.Error("must refuse to remove environments Breakwater didn't create")
 	}
 }
+
+func TestUpsellOnlyForFreeUsers(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
+	var execs []string
+	free := fixtureTools(t, &execs)
+	out, err := call(t, free["qa_scan"], `{}`)
+	if err != nil || !strings.Contains(out, "→ `/qa-tests orders-svc/internal/payment/charge.go`") || !strings.Contains(out, "breakwater trial") {
+		t.Errorf("free scan should point at /qa-tests and the trial:\n%s", out)
+	}
+	root, _ := filepath.Abs("../../testdata/polyglot")
+	pro := map[string]mcp.Tool{}
+	for _, tl := range All(Config{Root: root, License: func() license.Status { return license.Status{Plan: license.Pro} }}) {
+		pro[tl.Name] = tl
+	}
+	out, _ = call(t, pro["qa_scan"], `{}`)
+	if strings.Contains(out, "→ ") {
+		t.Errorf("Pro users never see upsell lines:\n%s", out)
+	}
+	_, err = call(t, free["qa_mutate"], `{"file": "orders-svc/internal/payment/charge.go"}`)
+	if err == nil || !strings.Contains(err.Error(), "free for 14 days") {
+		t.Errorf("Pro error should offer the trial: %v", err)
+	}
+}

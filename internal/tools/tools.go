@@ -45,6 +45,15 @@ func (c Config) pro(feature string) error {
 	return license.ErrPro(feature, s)
 }
 
+// upsell is one line pointing a free user at the Pro feature that solves what they just saw.
+func (c Config) upsell(line string) string {
+	s := license.Status{Plan: license.Free}
+	if c.License != nil {
+		s = c.License()
+	}
+	return license.Upsell(s, line)
+}
+
 func obj(props map[string]any, required ...string) map[string]any {
 	s := map[string]any{"type": "object", "properties": props, "additionalProperties": false}
 	if len(required) > 0 {
@@ -103,7 +112,14 @@ func All(c Config) []mcp.Tool {
 				if err != nil {
 					return "", err
 				}
-				return res.Report.Markdown(clamp(a.Top, 15, 100)), nil
+				out := res.Report.Markdown(clamp(a.Top, 15, 100))
+				for _, it := range res.Report.Risks {
+					if it.Level == risk.High && (it.Tested == inventory.None || (it.Coverage != nil && *it.Coverage == 0)) {
+						out += c.upsell(fmt.Sprintf("`/qa-tests %s` writes tests for your riskiest untested file and proves they catch bugs", it.Path))
+						break
+					}
+				}
+				return out, nil
 			},
 		},
 		{
@@ -235,7 +251,7 @@ func All(c Config) []mcp.Tool {
 				if b.Len() == 0 {
 					return "Every source file has a test.", nil
 				}
-				return strings.TrimRight(b.String(), "\n"), nil
+				return strings.TrimRight(b.String(), "\n") + c.upsell("`/qa-tests <file>` writes the missing tests, each approved by you and proven by mutation testing"), nil
 			},
 		},
 		{
@@ -412,7 +428,11 @@ func apiTools(c Config) []mcp.Tool {
 					}
 					b.WriteString("\n")
 				}
-				return strings.TrimRight(b.String(), "\n"), nil
+				out := strings.TrimRight(b.String(), "\n")
+				if strings.Contains(out, "✗ untested") {
+					out += c.upsell("`/qa-api` tests these endpoints against your running server (crashes, validation gaps, contract mismatches)")
+				}
+				return out, nil
 			},
 		},
 		{
