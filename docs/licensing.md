@@ -1,6 +1,6 @@
 # Plans and licensing
 
-| | Free | Pro | Team |
+| | Free | Pro ($9/month or $90/year) | Team ($7/developer/month, 5+ developers) |
 |---|---|---|---|
 | Scan, risk map, untested files | ✓ | ✓ | ✓ |
 | Line coverage in every language, test runs | ✓ | ✓ | ✓ |
@@ -14,6 +14,14 @@
 | Reproducible bug reports | | ✓ | ✓ |
 | Release sign-off | | ✓ | ✓ |
 | Seats | 1 | 1 | as purchased |
+
+## Free trial
+
+```
+breakwater trial
+```
+
+Every Pro feature for 14 days, once per machine. No account and no card. When it ends, the free plan keeps working.
 
 ## Activating a key
 

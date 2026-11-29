@@ -39,6 +39,11 @@ Paid "senior QA" product by the owner of Pointbreak. Last updated 2026-11-28: ph
 | `internal/tools/release.go` | qa_e2e (free), qa_e2e_run, qa_smoke, qa_bugs, qa_release (Pro). Gates in config.release. |
 | `testdata/polyglot` | Fixture: Go + Node + Python, openapi + proto, compose, CI, node_modules, generated file |
 
+## Distribution and pricing
+- Pricing (owner, 2026-11-29): Pro $9/month or $90/year; Team $7/dev/month, 5+ devs; 14-day trial via `breakwater trial` (local, once per machine, honour-based).
+- `scripts/release.sh VERSION [PRICING_URL]` → dist/release/VERSION (6 platforms + SHA256SUMS). `scripts/build-plugin-repo.sh VERSION [owner/repo]` → dist/breakwater-plugin: public plugin repo with commands, skills, hooks, docs, `distrib/launch.sh` (downloads + verifies checksum + caches) and `distrib/hook.sh` (cached binary only, never blocks). No source code. Default public repo: saadrupai/breakwater-plugin. Publishing it needs the owner's OK.
+- `distrib/LICENSE` is a draft EULA: owner should have it reviewed.
+
 ## License keys
 - `internal/license`: `BW1.<claims>.<sig>`, Ed25519, offline. Public key embedded in `pubkey.go`. Free = scan/risks/untested/run; Pro/Team gates qa_test_plan, qa_mutate (and phase 3 probe/env tools).
 - Issuer: `go build -o bin/bw-license ./cmd/bw-license`; `bw-license issue -sub EMAIL -plan pro|team -seats N -days N -notes PADDLE_ORDER`. Private key: `~/.config/breakwater-issuer/ed25519.key` (0600). NEVER commit, print or move it; the owner must back it up offline. Losing it means existing keys can't be renewed with the same public key.

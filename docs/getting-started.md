@@ -11,12 +11,14 @@
 
 ### As a Claude Code plugin
 
+In Claude Code:
+
 ```
-claude plugin marketplace add <path-or-url-you-received>
-claude plugin install breakwater@breakwater-local
+/plugin marketplace add saadrupai/breakwater-plugin
+/plugin install breakwater@breakwater
 ```
 
-The plugin adds the slash commands, the tools, a skill and three hooks. The first time a tool runs, the plugin uses `breakwater` from your `PATH`, or builds it once if the source is present.
+The plugin adds the slash commands, the tools, a skill and three hooks. On first use it downloads the Breakwater binary for your system from the plugin's releases, verifies its SHA-256 checksum and caches it. If `breakwater` is already on your `PATH`, that one is used instead.
 
 ### As a binary
 
@@ -42,6 +44,8 @@ breakwater license status
 ```
 
 Or set `BREAKWATER_LICENSE` in your environment (useful for CI). Keys are checked offline. See [Plans and licensing](licensing.md).
+
+Not sure yet? `breakwater trial` unlocks every Pro feature for 14 days, once per machine, with no signup and no card.
 
 ## 3. Set up a workspace
 

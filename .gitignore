@@ -5,3 +5,4 @@ coverage.out
 # never commit license signing keys
 *.key
 breakwater-issuer/
+dist/
