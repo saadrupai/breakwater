@@ -359,7 +359,8 @@ func All(c Config) []mcp.Tool {
 		},
 	}
 	tools = append(append(tools, apiTools(c)...), flowTools(c)...)
-	return append(tools, phase5Tools(c)...)
+	tools = append(tools, phase5Tools(c)...)
+	return append(tools, pactTools(c)...)
 }
 
 // apiTools are the phase 3 tools: API coverage, probing a running server, throwaway environments.

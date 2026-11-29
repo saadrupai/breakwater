@@ -14,6 +14,7 @@ import (
 	"github.com/saadrupai/breakwater/internal/contract"
 	"github.com/saadrupai/breakwater/internal/coverage"
 	"github.com/saadrupai/breakwater/internal/mcp"
+	"github.com/saadrupai/breakwater/internal/pact"
 	"github.com/saadrupai/breakwater/internal/run"
 	"github.com/saadrupai/breakwater/internal/scan"
 	"github.com/saadrupai/breakwater/internal/state"
@@ -450,12 +451,20 @@ func (w *work) contracts(only string) []string {
 				breaking = append(breaking, d)
 			}
 		}
+		pactLines, pactBroken := w.pactsAgainst(specFile, cur)
 		var b strings.Builder
-		if len(breaking) > 0 {
-			fmt.Fprintf(&b, "## %s: %d BREAKING changes, %d safe\n", specFile, len(breaking), len(diff)-len(breaking))
-		} else {
-			fmt.Fprintf(&b, "## %s: %d safe changes, nothing breaking\n", specFile, len(diff))
+		switch {
+		case len(breaking) > 0:
+			fmt.Fprintf(&b, "## %s: %d BREAKING changes, %d safe", specFile, len(breaking), len(diff)-len(breaking))
+		case pactBroken > 0:
+			fmt.Fprintf(&b, "## %s: %d safe changes", specFile, len(diff))
+		default:
+			fmt.Fprintf(&b, "## %s: %d safe changes, nothing breaking", specFile, len(diff))
 		}
+		if pactBroken > 0 {
+			fmt.Fprintf(&b, "; %d consumer pact interactions BREAKING", pactBroken)
+		}
+		b.WriteString("\n")
 		ops := map[string]bool{}
 		for _, d := range diff {
 			mark := "safe"
@@ -494,7 +503,46 @@ func (w *work) contracts(only string) []string {
 				}
 			}
 		}
+		b.WriteString(pactLines)
 		out = append(out, b.String()+"\n")
 	}
 	return out
+}
+
+// pactsAgainst checks the consumer pacts whose provider is specFile against its new version.
+func (w *work) pactsAgainst(specFile string, cur *apispec.Spec) (string, int) {
+	rels := pact.Find(w.res.Workspace)
+	if len(rels) == 0 {
+		return "", 0
+	}
+	files, _ := pact.LoadAll(w.root, rels)
+	now := *cur
+	now.File = specFile // Load names it by absolute path; the workspace list is relative
+	checks, err := pactChecks(w.root, w.res, files, "", map[string]*apispec.Spec{specFile: &now})
+	if err != nil {
+		return "", 0
+	}
+	var b strings.Builder
+	broken := 0
+	for _, ch := range checks {
+		if ch.Spec != specFile {
+			continue
+		}
+		for _, r := range ch.Results {
+			if !r.Broken() {
+				continue
+			}
+			if broken == 0 {
+				b.WriteString("Consumer pacts the new contract can't satisfy:\n")
+			}
+			broken++
+			for _, p := range r.Problems {
+				if p.Severity == pact.Broken {
+					fmt.Fprintf(&b, "- %s %q (%s): %s\n", ch.Pact.Consumer, r.Interaction.Description, ch.Pact.Path, p.Text)
+					break
+				}
+			}
+		}
+	}
+	return b.String(), broken
 }

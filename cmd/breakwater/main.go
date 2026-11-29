@@ -176,7 +176,7 @@ func mcpCmd(args []string, in io.Reader, stdout, stderr io.Writer) int {
 const instructions = "Breakwater is a senior QA for this workspace. Start with qa_scan for the overview, " +
 	"use qa_risks and qa_untested to decide what to test first, qa_test_plan before writing tests for a file, and qa_mutate afterwards to prove the tests catch bugs. " +
 	"For APIs: qa_api shows which endpoints are tested, qa_env starts a throwaway environment, qa_api_probe tests a running local server against its contract. " +
-	"Day to day: qa_init once, then qa_changes / qa_test_changes to test only what changed, and qa_contracts when an API contract changes. " +
+	"Day to day: qa_init once, then qa_changes / qa_test_changes to test only what changed, and qa_contracts when an API contract changes. Consumer Pact files: qa_pact checks them against the provider OpenAPI contract, qa_pact_verify replays them against a local provider. " +
 	"Web UIs: qa_e2e, qa_e2e_run, qa_smoke. Failures: qa_bugs writes reproducible reports. Releases: qa_release gives GO / GO WITH RISKS / NO-GO. " +
 	"qa_run_tests, qa_mutate and qa_test_plan with run=true execute project code: use them when the user wants tests run. " +
 	"Breakwater never changes the user's files; show every test file to the user before writing it."

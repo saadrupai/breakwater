@@ -32,6 +32,10 @@ If a test exposes a real bug, it reports it instead of changing your code to mak
 
 Shows API coverage, starts a throwaway environment from your docker-compose (if you agree) or uses a local URL you give it, probes the API against its contract, reports crashes, validation gaps and contract mismatches, offers regression tests, and always removes the environment afterwards. See [API testing](api-testing.md).
 
+## `/qa-pact [pact file] [provider url]` (Pro)
+
+Checks consumer Pact files against the provider's OpenAPI contract, says which side is likely wrong for each broken interaction, then replays the pacts against the running provider (a throwaway environment if you agree). See [Pact consumer contracts](pact.md).
+
 ## `/qa-e2e [app url]` (Pro for running)
 
 Shows which routes your E2E tests visit, runs Playwright/Cypress with failure evidence, smoke-checks the running app, and offers E2E tests for important unvisited routes. See [Web UI and E2E testing](e2e-testing.md).

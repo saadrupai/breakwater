@@ -15,7 +15,9 @@ All tools take paths relative to the workspace root and refuse paths outside it.
 | `qa_test_plan` | Pro | Only with `run: true` | Uncovered lines with code, functions, existing tests, where new tests go, risk |
 | `qa_mutate` | Pro | Yes | Mutation testing for one file in a temporary copy |
 | `qa_test_changes` | Pro | Yes | Runs only affected tests; diff coverage |
-| `qa_contracts` | Pro | No | Breaking contract changes and callers in other services |
+| `qa_contracts` | Pro | No | Breaking contract changes, callers in other services and consumer pacts the change breaks |
+| `qa_pact` | Pro | No | Consumer Pact files checked against the provider OpenAPI contract |
+| `qa_pact_verify` | Pro | Sends HTTP to localhost | Replays consumer Pact interactions against a running local provider |
 | `qa_api_probe` | Pro | Sends HTTP to localhost | Tests a running local server against its contract |
 | `qa_env` | Pro | Starts containers | Throwaway docker-compose environments (`up` / `down`) |
 | `qa_e2e` | Free | No | Web apps, routes and which routes E2E tests visit |
@@ -39,6 +41,8 @@ All tools take paths relative to the workspace root and refuse paths outside it.
 | `qa_test_plan` | `file` (required), `run` |
 | `qa_mutate` | `file` (required), `limit` (default 25) |
 | `qa_contracts` | `base`, `spec` |
+| `qa_pact` | `pact`, `spec` |
+| `qa_pact_verify` | `base_url` (required, local only), `pact`, `provider`, `state_url` (local only), `allow_writes`, `auth` |
 | `qa_api_probe` | `base_url` (required, local only), `spec`, `allow_writes`, `ids`, `auth`, `operation` |
 | `qa_env` | `action` (`up`/`down`, required), `compose`, `name` |
 | `qa_e2e` | `project` |

@@ -17,6 +17,7 @@ import (
 	"github.com/saadrupai/breakwater/internal/detect"
 	"github.com/saadrupai/breakwater/internal/e2e"
 	"github.com/saadrupai/breakwater/internal/mcp"
+	"github.com/saadrupai/breakwater/internal/pact"
 	"github.com/saadrupai/breakwater/internal/run"
 	"github.com/saadrupai/breakwater/internal/scan"
 	"github.com/saadrupai/breakwater/internal/state"
@@ -579,6 +580,34 @@ func release(c Config, base, apiURL, spec string, withE2E bool, appURL string) (
 				risks = append(risks, strings.TrimPrefix(head, "## "))
 			} else {
 				blockers = append(blockers, strings.TrimPrefix(head, "## ")+" (see qa_contracts for callers)")
+			}
+		}
+	}
+
+	// consumer pacts against the provider contracts as they are now
+	if rels := pact.Find(res.Workspace); len(rels) > 0 {
+		files, _ := pact.LoadAll(c.Root, rels)
+		if checks, err := pactChecks(c.Root, res, files, "", nil); err == nil {
+			total, broken := 0, 0
+			var where []string
+			for _, ch := range checks {
+				ok, br, warn := ch.Counts()
+				total += ok + br + warn
+				broken += br
+				if br > 0 {
+					where = append(where, fmt.Sprintf("%s → %s (%d)", ch.Pact.Consumer, ch.Pact.Provider, br))
+				}
+			}
+			switch {
+			case broken == 0 && total > 0:
+				passes = append(passes, fmt.Sprintf("consumer pacts: all %d interactions fit the provider contracts", total))
+			case broken > 0:
+				msg := fmt.Sprintf("consumer pacts: %d of %d interactions BREAKING against the provider contracts: %s (see qa_pact)", broken, total, strings.Join(firstN(where, 5), ", "))
+				if gates.AllowBreaking {
+					risks = append(risks, msg)
+				} else {
+					blockers = append(blockers, msg)
+				}
 			}
 		}
 	}

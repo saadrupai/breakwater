@@ -30,6 +30,7 @@ Paid "senior QA" product by the owner of Pointbreak. Last updated 2026-11-28: ph
 | `internal/env` | compose up/down under `breakwater-<hex>`, `ps --format json` ports, waits for HTTP readiness (skips DB ports), Down refuses other names. `BREAKWATER_DOCKER_TESTS=1` runs the real nginx test. |
 | `internal/changes` | git changes (merge-base with main, else baseline commit, plus uncommitted/untracked; `.breakwater/` ignored), affected tests per stack (Go `go list` reverse deps, Node/Python import graph, jest related, JVM classes, else suite), diff coverage (trivial lines skipped), touched API routes, QuickRepos for hooks. |
 | `internal/contract` | Spec diff (breaking vs safe, HTTP + protobuf wire rules) and consumers in other projects. |
+| `internal/pact` | Pact files (v2/v3/v4; found in pacts/, target/pacts/, build/pacts/ even if ignored), provider spec matching by name, static check vs OpenAPI (broken/warning), Verify replays against localhost with matching rules and state_url. |
 | `internal/state` | `.breakwater/` config.json (committable), baseline.json + state.json (git-ignored). |
 | `internal/tools/flow.go` | qa_init (free), qa_changes (free), qa_test_changes (Pro), qa_contracts (Pro). |
 | hooks | SessionStart (status or suggest /qa-init), PreToolUse (ask before test-file writes), Stop (one non-blocking reminder per change set; respects stop_hook_active and on_stop). |
@@ -54,6 +55,6 @@ Paid "senior QA" product by the owner of Pointbreak. Last updated 2026-11-28: ph
 
 ## Next
 1. Live-verified 2026-11-29 in official Docker images: rust, elixir, cpp, java/maven, ruby, php, dart, dotnet, swift (harness in the job tmp, not committed). Not yet live: Gradle, Kotlin, Scala/sbt, Flutter, jest/vitest coverage paths.
-2. Phases 2-5 done (phase 5: E2E route coverage, Playwright/Cypress runs, smoke crawl, confirmed bug reports, release sign-off; verified live in the Playwright image). 19 tools, 8 commands, user docs in docs/ (18 pages).
+2. Phases 2-5 done (phase 5: E2E route coverage, Playwright/Cypress runs, smoke crawl, confirmed bug reports, release sign-off; verified live in the Playwright image). Phase 6 (integrations) started 2026-11-30: Pact (`internal/pact`: v2/v3/v4 parse + matching rules, `qa_pact` static check vs OpenAPI, `qa_pact_verify` local replay with provider states; feeds qa_contracts and qa_release). Verified with real pact-js 13 output and a buggy Go provider. 21 tools, 9 commands, user docs in docs/ (19 pages). Phase 6 next: Stryker/PIT/cargo-mutants/Infection report import limited to changed lines; codecov.yml targets + `breakwater ci` summaries.
 3. Before selling: confirm a payment provider that pays out to Bangladesh (Payoneer route).
 4. Possible: per-language risk keyword tuning; skip comments/strings for areas.

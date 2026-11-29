@@ -25,7 +25,7 @@ Full user docs are in [docs/](docs/README.md): [getting started](docs/getting-st
 
 ## Use it from Claude Code (or any MCP client)
 
-`breakwater mcp` serves 19 tools over stdio (see [docs/tools.md](docs/tools.md)). The repo is also a Claude Code plugin with `/qa`, `/qa-init`, `/qa-changed`, `/qa-tests <file>`, `/qa-api`, `/qa-e2e`, `/qa-bugs` and `/qa-release`, a skill, and three hooks (session status, approval before test-file writes, end-of-task reminder).
+`breakwater mcp` serves 21 tools over stdio (see [docs/tools.md](docs/tools.md)). The repo is also a Claude Code plugin with `/qa`, `/qa-init`, `/qa-changed`, `/qa-tests <file>`, `/qa-api`, `/qa-pact`, `/qa-e2e`, `/qa-bugs` and `/qa-release`, a skill, and three hooks (session status, approval before test-file writes, end-of-task reminder).
 
 Private install, from a local clone:
 ```

@@ -43,3 +43,7 @@ Callers in other services that may break:
 ```
 
 `qa_changes` and `/qa-changed` mention breaking contract changes automatically; `qa_contracts` gives the full list.
+
+## Consumer pacts
+
+If consumers write Pact tests, `qa_contracts` also checks their pact files against the changed contract and lists every interaction it can no longer satisfy, by consumer and interaction name. See [Pact consumer contracts](pact.md).

@@ -11,7 +11,7 @@
 - `docker compose` for throwaway environments (`qa_env`).
 - Mutation testing runs in a temporary copy of the project, which is deleted afterwards.
 
-Read-only tools (`qa_scan`, `qa_projects`, `qa_risks`, `qa_untested`, `qa_api`, `qa_changes`, `qa_contracts`, `qa_e2e`) execute nothing; `qa_smoke` only sends GET requests to a local app.
+Read-only tools (`qa_scan`, `qa_projects`, `qa_risks`, `qa_untested`, `qa_api`, `qa_changes`, `qa_contracts`, `qa_pact`, `qa_e2e`) execute nothing; `qa_smoke` only sends GET requests to a local app.
 
 ## It writes
 
@@ -22,6 +22,7 @@ Read-only tools (`qa_scan`, `qa_projects`, `qa_risks`, `qa_untested`, `qa_api`, 
 
 - **No telemetry, no phone-home.** License keys are checked offline.
 - `qa_smoke` sends GET requests **only to local addresses**, and only to the app's own origin.
+- `qa_pact_verify` replays consumer interactions **only to local addresses** (the provider and its state endpoint), and only GET/HEAD/OPTIONS unless you pass `allow_writes`.
 - `qa_api_probe` sends HTTP requests **only to local addresses** (`localhost`, `127.0.0.1`, `::1`, `*.localhost`); other hosts are refused. Auth tokens you pass are never printed.
 - `qa_env` may pull container images from the registries named in your compose file. That's Docker doing its normal job, and the only network access Breakwater can trigger beyond localhost.
 - Test suites you run may use the network if your tests do.

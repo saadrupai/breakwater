@@ -1,0 +1,82 @@
+{
+  "consumer": {
+    "name": "billing"
+  },
+  "interactions": [
+    {
+      "description": "order for invoice",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "order 7 exists"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/orders/7"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "discount_code": "X",
+            "id": 7,
+            "total": 2.5
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.discount_code": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.id": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.total": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "decimal"
+                }
+              ]
+            }
+          },
+          "status": {}
+        },
+        "status": 200
+      },
+      "type": "Synchronous/HTTP"
+    }
+  ],
+  "metadata": {
+    "pact-js": {
+      "version": "13.2.0"
+    },
+    "pactRust": {
+      "ffi": "0.4.22",
+      "models": "1.2.3"
+    },
+    "pactSpecification": {
+      "version": "4.0"
+    }
+  },
+  "provider": {
+    "name": "orders-service"
+  }
+}

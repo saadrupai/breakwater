@@ -15,6 +15,7 @@ Breakwater is a senior QA engineer for your codebase. It works inside Claude Cod
 | [Proving tests catch bugs](mutation-testing.md) | Test plans and mutation testing |
 | [API testing](api-testing.md) | API coverage, generated cases, probing a local server, throwaway environments |
 | [Contracts between services](contracts.md) | Breaking-change detection and finding the callers |
+| [Pact consumer contracts](pact.md) | Pact files against OpenAPI, and provider verification without the Pact CLI |
 | [Web UI and E2E testing](e2e-testing.md) | Route coverage, Playwright/Cypress runs with evidence, smoke checks |
 | [Bug reports](bug-reports.md) | Confirmed, reproducible bug reports with commands, evidence and suspects |
 | [Release sign-off](release-signoff.md) | GO / GO WITH RISKS / NO-GO with configurable rules |
