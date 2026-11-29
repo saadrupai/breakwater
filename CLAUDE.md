@@ -41,7 +41,7 @@ Paid "senior QA" product by the owner of Pointbreak. Last updated 2026-11-28: ph
 
 ## Distribution and pricing
 - Pricing (owner, 2026-11-29): Pro $9/month or $90/year; Team $7/dev/month, 5+ devs; 14-day trial via `breakwater trial` (local, once per machine, honour-based).
-- `scripts/release.sh VERSION [PRICING_URL]` → dist/release/VERSION (6 platforms + SHA256SUMS). `scripts/build-plugin-repo.sh VERSION [owner/repo]` → dist/breakwater-plugin: public plugin repo with commands, skills, hooks, docs, `distrib/launch.sh` (downloads + verifies checksum + caches) and `distrib/hook.sh` (cached binary only, never blocks). No source code. Default public repo: saadrupai/breakwater-plugin. Publishing it needs the owner's OK.
+- `scripts/release.sh VERSION [PRICING_URL]` → dist/release/VERSION (6 platforms + SHA256SUMS). `scripts/build-plugin-repo.sh VERSION [owner/repo]` → dist/breakwater-plugin: public plugin repo with commands, skills, hooks, docs, `distrib/launch.sh` (downloads + verifies checksum + caches) and `distrib/hook.sh` (cached binary only, never blocks). No source code. Public repo saadrupai/breakwater-plugin published 2026-11-29 (owner's OK) with release v0.1.0; each new release needs a new OK.
 - `distrib/LICENSE` is a draft EULA: owner should have it reviewed.
 
 ## License keys
