@@ -29,18 +29,21 @@ var pycov []byte
 
 // Result is one project's test run.
 type Result struct {
-	Project        string           `json:"project"`
-	Ran            bool             `json:"ran"`
-	Command        string           `json:"command"`
-	Passed         int              `json:"passed"`
-	Failed         int              `json:"failed"`
-	Skipped        int              `json:"skipped"`
-	Failures       []string         `json:"failures"`
-	Coverage       float64          `json:"coverage"`        // percent of lines (statements for Go), -1 when unknown
-	CoverageSource string           `json:"coverage_source"` // where the coverage came from
-	Detail         string           `json:"detail"`          // "per-test", "summary", "exit code only", or why it didn't run
-	Duration       string           `json:"duration"`
-	Cov            *coverage.Report `json:"-"` // per-file coverage, when the tool reports it
+	Project        string              `json:"project"`
+	Ran            bool                `json:"ran"`
+	Command        string              `json:"command"`
+	Passed         int                 `json:"passed"`
+	Failed         int                 `json:"failed"`
+	Skipped        int                 `json:"skipped"`
+	Failures       []string            `json:"failures"`
+	Messages       map[string]string   `json:"messages,omitempty"` // failure -> error output (trimmed)
+	Evidence       map[string][]string `json:"evidence,omitempty"` // failure -> screenshots, traces, videos
+	Flaky          []string            `json:"flaky,omitempty"`    // passed only on retry
+	Coverage       float64             `json:"coverage"`           // percent of lines (statements for Go), -1 when unknown
+	CoverageSource string              `json:"coverage_source"`    // where the coverage came from
+	Detail         string              `json:"detail"`             // "per-test", "summary", "exit code only", or why it didn't run
+	Duration       string              `json:"duration"`
+	Cov            *coverage.Report    `json:"-"` // per-file coverage, when the tool reports it
 }
 
 // Exec runs name with args in dir, with extra environment variables, and returns stdout and stderr.
@@ -737,6 +740,17 @@ var coverRE = regexp.MustCompile(`coverage: ([0-9.]+)% of statements`)
 // parseGoJSON reads `go test -json` events: per-test pass/fail/skip and package coverage.
 func parseGoJSON(out []byte, res *Result) {
 	var covs []float64
+	outputs := map[string]string{}
+	defer func() {
+		for _, f := range res.Failures {
+			if o := strings.TrimSpace(outputs[f]); o != "" {
+				if res.Messages == nil {
+					res.Messages = map[string]string{}
+				}
+				res.Messages[f] = trimOutput(o)
+			}
+		}
+	}()
 	sc := bufio.NewScanner(bytes.NewReader(out))
 	sc.Buffer(make([]byte, 64*1024), 8*1024*1024)
 	for sc.Scan() {
@@ -750,6 +764,16 @@ func parseGoJSON(out []byte, res *Result) {
 			if m := coverRE.FindStringSubmatch(ev.Output); m != nil && ev.Test == "" {
 				if v, err := strconv.ParseFloat(m[1], 64); err == nil {
 					covs = append(covs, v)
+				}
+			}
+			if ev.Test != "" {
+				top := ev.Test
+				if i := strings.IndexByte(top, '/'); i > 0 {
+					top = top[:i]
+				}
+				key := ev.Package + "." + top
+				if len(outputs[key]) < 4000 {
+					outputs[key] += ev.Output
 				}
 			}
 			continue
@@ -801,12 +825,18 @@ func hasPrefix(list []string, prefix string) bool {
 	return false
 }
 
+type junitProblem struct {
+	Message string `xml:"message,attr"`
+	Text    string `xml:",chardata"`
+}
+
 type junitCase struct {
-	Name      string    `xml:"name,attr"`
-	Classname string    `xml:"classname,attr"`
-	Failure   *struct{} `xml:"failure"`
-	Error     *struct{} `xml:"error"`
-	Skipped   *struct{} `xml:"skipped"`
+	Name      string        `xml:"name,attr"`
+	Classname string        `xml:"classname,attr"`
+	File      string        `xml:"file,attr"`
+	Failure   *junitProblem `xml:"failure"`
+	Error     *junitProblem `xml:"error"`
+	Skipped   *struct{}     `xml:"skipped"`
 }
 
 type junitSuite struct {
@@ -834,6 +864,16 @@ func parseJUnit(data []byte, res *Result) error {
 					name = c.Classname + "." + c.Name
 				}
 				res.Failures = append(res.Failures, name)
+				p := c.Failure
+				if p == nil {
+					p = c.Error
+				}
+				if msg := strings.TrimSpace(p.Message + "\n" + p.Text); msg != "" {
+					if res.Messages == nil {
+						res.Messages = map[string]string{}
+					}
+					res.Messages[name] = trimOutput(msg)
+				}
 			case c.Skipped != nil:
 				res.Skipped++
 			default:
@@ -847,6 +887,23 @@ func parseJUnit(data []byte, res *Result) error {
 	walk(root)
 	sort.Strings(res.Failures)
 	return nil
+}
+
+// trimOutput keeps the useful end of a failure's output.
+func trimOutput(s string) string {
+	lines := strings.Split(strings.TrimSpace(s), "\n")
+	var keep []string
+	for _, l := range lines {
+		t := strings.TrimSpace(l)
+		if t == "" || strings.HasPrefix(t, "=== RUN") || strings.HasPrefix(t, "=== PAUSE") || strings.HasPrefix(t, "=== CONT") {
+			continue
+		}
+		keep = append(keep, strings.TrimRight(l, " \t"))
+	}
+	if len(keep) > 25 {
+		keep = append([]string{"…"}, keep[len(keep)-25:]...)
+	}
+	return strings.Join(keep, "\n")
 }
 
 func lastMatch(re *regexp.Regexp, s string) []string {

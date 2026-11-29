@@ -13,7 +13,7 @@ bin/breakwater scan . --json --out qa.json        # machine-readable
 
 ## Documentation
 
-Full user docs are in [docs/](docs/README.md): [getting started](docs/getting-started.md), [the daily workflow](docs/workflow.md), [commands](docs/commands.md), [tools](docs/tools.md), [languages and coverage](docs/languages.md), [testing only what changed](docs/change-based-testing.md), [mutation testing](docs/mutation-testing.md), [API testing](docs/api-testing.md), [contracts](docs/contracts.md), [configuration](docs/configuration.md), [licensing](docs/licensing.md), [security](docs/security.md), [CLI](docs/cli.md), [troubleshooting](docs/troubleshooting.md).
+Full user docs are in [docs/](docs/README.md): [getting started](docs/getting-started.md), [the daily workflow](docs/workflow.md), [commands](docs/commands.md), [tools](docs/tools.md), [languages and coverage](docs/languages.md), [testing only what changed](docs/change-based-testing.md), [mutation testing](docs/mutation-testing.md), [API testing](docs/api-testing.md), [contracts](docs/contracts.md), [E2E](docs/e2e-testing.md), [bug reports](docs/bug-reports.md), [release sign-off](docs/release-signoff.md), [configuration](docs/configuration.md), [licensing](docs/licensing.md), [security](docs/security.md), [CLI](docs/cli.md), [troubleshooting](docs/troubleshooting.md).
 
 ## The workflow in one minute
 
@@ -25,7 +25,7 @@ Full user docs are in [docs/](docs/README.md): [getting started](docs/getting-st
 
 ## Use it from Claude Code (or any MCP client)
 
-`breakwater mcp` serves 14 tools over stdio (see [docs/tools.md](docs/tools.md)). The repo is also a Claude Code plugin with `/qa`, `/qa-init`, `/qa-changed`, `/qa-tests <file>` and `/qa-api`, a skill, and three hooks (session status, approval before test-file writes, end-of-task reminder).
+`breakwater mcp` serves 19 tools over stdio (see [docs/tools.md](docs/tools.md)). The repo is also a Claude Code plugin with `/qa`, `/qa-init`, `/qa-changed`, `/qa-tests <file>`, `/qa-api`, `/qa-e2e`, `/qa-bugs` and `/qa-release`, a skill, and three hooks (session status, approval before test-file writes, end-of-task reminder).
 
 Private install, from a local clone:
 ```
@@ -104,13 +104,13 @@ It skips dependencies, build output and anything your `.gitignore` excludes, gen
 1. **Scan + report + coverage in every language**
 2. **Tests proven by mutation testing, per-file approval**
 3. **API tests from contracts, throwaway environments**
-4. **Change-based testing with diff coverage, contract checks between services, init/session/stop hooks** (this version)
-5. Playwright end-to-end, bug reports with repro steps, release sign-off
+4. **Change-based testing with diff coverage, contract checks between services, init/session/stop hooks**
+5. **Web UI E2E (route coverage, Playwright/Cypress with evidence, smoke checks), confirmed bug reports, release sign-off** (this version)
 
 
 ## Plans and license keys
 
-Free: scan, risk map, coverage, test runs, API coverage, setup, change detection. Pro/Team: test plans, mutation testing, testing only what changed with diff coverage, contract checks, API probing and throwaway environments. See [docs/licensing.md](docs/licensing.md).
+Free: scan, risk map, coverage, test runs, API coverage, setup, change detection. Pro/Team: test plans, mutation testing, testing only what changed with diff coverage, contract checks, API probing and throwaway environments, E2E runs and smoke checks, bug reports, release sign-off. See [docs/licensing.md](docs/licensing.md).
 
 ```
 breakwater license status

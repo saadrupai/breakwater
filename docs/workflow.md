@@ -34,6 +34,9 @@ In a workspace that isn't set up yet, it suggests `/qa-init`. In folders with no
 | Overview: projects, coverage, riskiest files, gaps | `/qa` (add `run` to run every suite) |
 | Tests for one risky file that provably catch bugs | `/qa-tests path/to/file` |
 | Check the API against its contract | `/qa-api` |
+| Check the web UI end to end | `/qa-e2e` |
+| Find and write up real bugs | `/qa-bugs` |
+| Decide whether to ship | `/qa-release` |
 
 These don't move the baseline; `/qa-init` does.
 

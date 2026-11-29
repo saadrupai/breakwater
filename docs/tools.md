@@ -18,6 +18,11 @@ All tools take paths relative to the workspace root and refuse paths outside it.
 | `qa_contracts` | Pro | No | Breaking contract changes and callers in other services |
 | `qa_api_probe` | Pro | Sends HTTP to localhost | Tests a running local server against its contract |
 | `qa_env` | Pro | Starts containers | Throwaway docker-compose environments (`up` / `down`) |
+| `qa_e2e` | Free | No | Web apps, routes and which routes E2E tests visit |
+| `qa_e2e_run` | Pro | Yes (E2E suite) | Runs Playwright/Cypress; failures with screenshots and traces |
+| `qa_smoke` | Pro | GET requests to localhost | Crawls a running app for broken pages and assets |
+| `qa_bugs` | Pro | Yes | Confirms failures and writes reproducible bug reports |
+| `qa_release` | Pro | Yes | GO / GO WITH RISKS / NO-GO release sign-off |
 
 ## Inputs
 
@@ -36,5 +41,10 @@ All tools take paths relative to the workspace root and refuse paths outside it.
 | `qa_contracts` | `base`, `spec` |
 | `qa_api_probe` | `base_url` (required, local only), `spec`, `allow_writes`, `ids`, `auth`, `operation` |
 | `qa_env` | `action` (`up`/`down`, required), `compose`, `name` |
+| `qa_e2e` | `project` |
+| `qa_e2e_run` | `project`, `base_url`, `grep` |
+| `qa_smoke` | `base_url` (required, local only), `max_pages` |
+| `qa_bugs` | `projects`, `api_url`, `spec`, `e2e`, `app_url`, `save` |
+| `qa_release` | `base`, `api_url`, `spec`, `e2e`, `app_url` |
 
 Every tool declares MCP annotations (read-only, destructive, idempotent, open-world) so clients can show what is safe to run. Only `qa_env` is open-world, because it may pull container images.

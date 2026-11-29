@@ -23,6 +23,11 @@ Tools (all read-only except `qa_run_tests`):
 | `qa_changes` | What changed and which tests it affects (read-only) |
 | `qa_test_changes` | Run only affected tests; diff coverage |
 | `qa_contracts` | Breaking contract changes and their callers |
+| `qa_e2e` | Web apps, routes and which routes E2E tests visit (read-only) |
+| `qa_e2e_run` | Run Playwright/Cypress with failure evidence |
+| `qa_smoke` | Crawl a running local web app for broken pages/assets |
+| `qa_bugs` | Confirm failures and write reproducible bug reports |
+| `qa_release` | GO / GO WITH RISKS / NO-GO release sign-off |
 
 Rules:
 1. Start with `qa_scan` unless the question is narrow.
@@ -33,3 +38,4 @@ Rules:
 6. If a test exposes a real bug in the code, report it; don't change the code to make the test pass.
 7. For APIs, prefer a throwaway environment from `qa_env` and always tear it down. Only send writes (`allow_writes`) against it or with the user's OK.
 8. After a feature or fix, prefer `qa_changes` / `qa_test_changes` over running everything; report diff coverage and untested changed lines.
+9. Before a release, use `qa_release`; for failures, `qa_bugs` writes reproducible reports. Never claim a bug is fixed without re-running its repro command.

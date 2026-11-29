@@ -44,8 +44,8 @@ func call(t *testing.T, tl mcp.Tool, args string) (string, error) {
 func TestEveryToolDeclaresAnnotations(t *testing.T) {
 	var execs []string
 	tools := fixtureTools(t, &execs)
-	if len(tools) != 14 {
-		t.Fatalf("want 14 tools, got %d", len(tools))
+	if len(tools) != 19 {
+		t.Fatalf("want 19 tools, got %d", len(tools))
 	}
 	for name, tl := range tools {
 		raw, _ := json.Marshal(tl.Annotations)
@@ -60,7 +60,7 @@ func TestEveryToolDeclaresAnnotations(t *testing.T) {
 		if want := name == "qa_env"; tl.Annotations.OpenWorldHint != want {
 			t.Errorf("%s: openWorld=%v (only qa_env reaches registries)", name, tl.Annotations.OpenWorldHint)
 		}
-		readOnly := map[string]bool{"qa_scan": true, "qa_projects": true, "qa_risks": true, "qa_untested": true, "qa_api": true, "qa_changes": true, "qa_contracts": true}
+		readOnly := map[string]bool{"qa_scan": true, "qa_projects": true, "qa_risks": true, "qa_untested": true, "qa_api": true, "qa_changes": true, "qa_contracts": true, "qa_e2e": true, "qa_smoke": true}
 		if want := readOnly[name]; tl.Annotations.ReadOnlyHint != want {
 			t.Errorf("%s: readOnly=%v, want %v", name, tl.Annotations.ReadOnlyHint, want)
 		}

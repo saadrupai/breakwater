@@ -33,6 +33,10 @@ Paid "senior QA" product by the owner of Pointbreak. Last updated 2026-11-28: ph
 | `internal/state` | `.breakwater/` config.json (committable), baseline.json + state.json (git-ignored). |
 | `internal/tools/flow.go` | qa_init (free), qa_changes (free), qa_test_changes (Pro), qa_contracts (Pro). |
 | hooks | SessionStart (status or suggest /qa-init), PreToolUse (ask before test-file writes), Stop (one non-blocking reminder per change set; respects stop_hook_active and on_stop). |
+| `internal/e2e` | Web apps (framework + Playwright/Cypress), routes (Next pages/app, Nuxt, SvelteKit, Remix, React/Vue/Angular router code), E2E route coverage (page.goto/cy.visit), localhost-only smoke crawl. |
+| `internal/run/e2e.go` | RunE2E: Playwright JSON reporter (real report in testdata), Cypress JUnit; evidence attachments; flaky. |
+| `internal/bugs` | Repro commands per stack, Playwright and curl repros, files from stack traces (unique basename fallback), suspects via git log, Markdown reports in .breakwater/bugs/. |
+| `internal/tools/release.go` | qa_e2e (free), qa_e2e_run, qa_smoke, qa_bugs, qa_release (Pro). Gates in config.release. |
 | `testdata/polyglot` | Fixture: Go + Node + Python, openapi + proto, compose, CI, node_modules, generated file |
 
 ## License keys
@@ -45,6 +49,6 @@ Paid "senior QA" product by the owner of Pointbreak. Last updated 2026-11-28: ph
 
 ## Next
 1. Live-verified 2026-11-29 in official Docker images: rust, elixir, cpp, java/maven, ruby, php, dart, dotnet, swift (harness in the job tmp, not committed). Not yet live: Gradle, Kotlin, Scala/sbt, Flutter, jest/vitest coverage paths.
-2. Phases 2-4 done (phase 4: /qa-init, /qa-changed, change-based testing, diff coverage, contract checks, session/stop hooks). User docs in docs/. Next: phase 5 (Playwright E2E, bug repro reports, release sign-off).
+2. Phases 2-5 done (phase 5: E2E route coverage, Playwright/Cypress runs, smoke crawl, confirmed bug reports, release sign-off; verified live in the Playwright image). 19 tools, 8 commands, user docs in docs/ (18 pages).
 3. Before selling: confirm a payment provider that pays out to Bangladesh (Payoneer route).
 4. Possible: per-language risk keyword tuning; skip comments/strings for areas.

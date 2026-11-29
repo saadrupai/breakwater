@@ -67,7 +67,7 @@ You'll see coverage and test results per project. `config.json` in `.breakwater/
 
 That's the whole loop. [The daily workflow](workflow.md) explains it in detail.
 
-## Five commands to remember
+## Commands to remember
 
 | Command | When |
 |---|---|
@@ -76,3 +76,6 @@ That's the whole loop. [The daily workflow](workflow.md) explains it in detail.
 | `/qa-changed` | After a feature or fix |
 | `/qa-tests <file>` | Write tests for a file that are proven to catch bugs |
 | `/qa-api` | Test the API against its OpenAPI/Swagger contract |
+| `/qa-e2e` | Check the web UI end to end |
+| `/qa-bugs` | Find, confirm and write up bugs |
+| `/qa-release` | GO / NO-GO before shipping |

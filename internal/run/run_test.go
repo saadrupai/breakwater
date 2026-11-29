@@ -327,3 +327,51 @@ func TestScopedCommands(t *testing.T) {
 		}
 	}
 }
+
+func TestFailureMessagesAreKept(t *testing.T) {
+	events := `{"Action":"run","Package":"shop/cart","Test":"TestTotal"}
+{"Action":"output","Package":"shop/cart","Test":"TestTotal","Output":"=== RUN   TestTotal\n"}
+{"Action":"output","Package":"shop/cart","Test":"TestTotal/empty","Output":"    cart_test.go:12: got 5, want 0\n"}
+{"Action":"fail","Package":"shop/cart","Test":"TestTotal"}
+`
+	res := Result{}
+	parseGoJSON([]byte(events), &res)
+	if msg := res.Messages["shop/cart.TestTotal"]; !strings.Contains(msg, "cart_test.go:12: got 5, want 0") || strings.Contains(msg, "=== RUN") {
+		t.Errorf("go message: %q", msg)
+	}
+	junit := `<testsuite><testcase classname="tests.test_tax" name="test_bad" file="tests/test_tax.py"><failure message="assert 16 == 15">tests/test_tax.py:9: AssertionError</failure></testcase></testsuite>`
+	r2 := Result{}
+	if err := parseJUnit([]byte(junit), &r2); err != nil {
+		t.Fatal(err)
+	}
+	if msg := r2.Messages["tests.test_tax.test_bad"]; !strings.Contains(msg, "assert 16 == 15") || !strings.Contains(msg, "tests/test_tax.py:9") {
+		t.Errorf("junit message: %q", msg)
+	}
+}
+
+// playwright-report.json is real output of `playwright test --reporter=json` (v1.49.1, official
+// image): one passing, one failing (with screenshot and trace) and one skipped test.
+func TestParseRealPlaywrightReport(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("testdata", "playwright-report.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := Result{}
+	if err := parsePlaywright(data, ".", &res); err != nil {
+		t.Fatal(err)
+	}
+	if res.Passed != 1 || res.Failed != 1 || res.Skipped != 1 || len(res.Flaky) != 0 {
+		t.Fatalf("counts: %+v", res)
+	}
+	name := res.Failures[0]
+	if !strings.Contains(name, "[chromium]") || !strings.Contains(name, "cart shows the total with tax") || !strings.Contains(name, "shop.spec.js:") {
+		t.Errorf("failure name: %q", name)
+	}
+	if msg := res.Messages[name]; !strings.Contains(msg, "Total: 11.50") || strings.Contains(msg, "\x1b[") {
+		t.Errorf("message should hold the expectation without colour codes: %q", msg)
+	}
+	ev := strings.Join(res.Evidence[name], "\n")
+	if !strings.Contains(ev, "screenshot: ") || !strings.Contains(ev, "trace: ") {
+		t.Errorf("evidence: %q", ev)
+	}
+}

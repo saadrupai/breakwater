@@ -31,3 +31,16 @@ If a test exposes a real bug, it reports it instead of changing your code to mak
 ## `/qa-api [spec] [base url]` (Pro for probing)
 
 Shows API coverage, starts a throwaway environment from your docker-compose (if you agree) or uses a local URL you give it, probes the API against its contract, reports crashes, validation gaps and contract mismatches, offers regression tests, and always removes the environment afterwards. See [API testing](api-testing.md).
+
+## `/qa-e2e [app url]` (Pro for running)
+
+Shows which routes your E2E tests visit, runs Playwright/Cypress with failure evidence, smoke-checks the running app, and offers E2E tests for important unvisited routes. See [Web UI and E2E testing](e2e-testing.md).
+
+## `/qa-bugs [api url] [e2e]` (Pro)
+
+Finds and confirms bugs, then writes reproducible reports to `.breakwater/bugs/`, ordered by severity, with a likely cause for the top ones. See [Bug reports](bug-reports.md).
+
+## `/qa-release [base] [api url]` (Pro)
+
+Gives the release verdict with blockers, risks and what passed, plus the next action for each blocker. See [Release sign-off](release-signoff.md).
+

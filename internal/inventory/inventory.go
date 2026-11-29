@@ -66,7 +66,7 @@ func (inv Inventory) TestedRatio() float64 {
 
 var exts = map[string][]string{
 	detect.Go:     {".go"},
-	detect.Node:   {".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs"},
+	detect.Node:   {".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".vue", ".svelte"},
 	detect.Python: {".py"},
 	detect.Java:   {".java", ".kt"},
 	detect.PHP:    {".php"},
@@ -242,7 +242,8 @@ func isTest(stack, rel, name string) bool {
 	case detect.Go:
 		return strings.HasSuffix(n, "_test.go")
 	case detect.Node:
-		return strings.Contains(n, ".test.") || strings.Contains(n, ".spec.") || inTestDir
+		return strings.Contains(n, ".test.") || strings.Contains(n, ".spec.") || strings.Contains(n, ".cy.") || inTestDir ||
+			strings.Contains("/"+rel, "/e2e/") || strings.Contains("/"+rel, "/cypress/")
 	case detect.Python:
 		return strings.HasPrefix(n, "test_") || strings.HasSuffix(n, "_test.py") || inTestDir
 	case detect.Java:

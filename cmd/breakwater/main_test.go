@@ -75,7 +75,7 @@ func TestMCPOverStdio(t *testing.T) {
 	if len(lines) != 3 {
 		t.Fatalf("want 3 responses (the notification gets none), got %d:\n%s", len(lines), out.String())
 	}
-	if !strings.Contains(lines[0], `"name":"breakwater"`) || strings.Count(lines[1], `"readOnlyHint"`) != 14 {
+	if !strings.Contains(lines[0], `"name":"breakwater"`) || strings.Count(lines[1], `"readOnlyHint"`) != 19 {
 		t.Errorf("initialize/tools/list:\n%s\n%s", lines[0], lines[1])
 	}
 	if !strings.Contains(lines[2], "charge.go [high") || !strings.Contains(lines[2], `"isError":false`) {

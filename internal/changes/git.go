@@ -251,3 +251,12 @@ func PickBases(root string, repos []string, override, configured string, baselin
 	}
 	return bases
 }
+
+// LastTag returns the most recent tag reachable from HEAD ("" if none).
+func LastTag(repo string) string {
+	out, err := git(repo, "describe", "--tags", "--abbrev=0")
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(out)
+}

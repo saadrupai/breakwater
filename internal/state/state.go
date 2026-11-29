@@ -19,6 +19,27 @@ type Config struct {
 	Base    string `json:"base,omitempty"`     // ref to compare changes against; empty = merge-base with main
 	Compose string `json:"compose,omitempty"`  // compose file for qa_env
 	BaseURL string `json:"base_url,omitempty"` // where the API runs locally, for qa_api_probe
+	AppURL  string `json:"app_url,omitempty"`  // where the web UI runs locally, for E2E and smoke checks
+	Release Gates  `json:"release"`
+}
+
+// Gates are the release sign-off rules.
+type Gates struct {
+	MinDiffCoverage float64 `json:"min_diff_coverage"` // % of changed lines since the last release that tests run (default 70)
+	MaxCoverageDrop float64 `json:"max_coverage_drop"` // allowed drop in a project's coverage vs the baseline, points (default 1)
+	AllowBreaking   bool    `json:"allow_breaking"`    // breaking contract changes are a risk instead of a blocker
+	BlockOnFlaky    bool    `json:"block_on_flaky"`    // flaky tests block instead of being a risk
+}
+
+// WithDefaults fills unset gates.
+func (g Gates) WithDefaults() Gates {
+	if g.MinDiffCoverage == 0 {
+		g.MinDiffCoverage = 70
+	}
+	if g.MaxCoverageDrop == 0 {
+		g.MaxCoverageDrop = 1
+	}
+	return g
 }
 
 // ProjectSnap is one project's numbers at baseline time.

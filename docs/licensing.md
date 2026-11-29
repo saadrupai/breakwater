@@ -9,6 +9,10 @@
 | Test only what changed, with diff coverage | | ✓ | ✓ |
 | Contract checks between services | | ✓ | ✓ |
 | API probing and throwaway environments | | ✓ | ✓ |
+| E2E route coverage | ✓ | ✓ | ✓ |
+| E2E runs with evidence, smoke checks | | ✓ | ✓ |
+| Reproducible bug reports | | ✓ | ✓ |
+| Release sign-off | | ✓ | ✓ |
 | Seats | 1 | 1 | as purchased |
 
 ## Activating a key

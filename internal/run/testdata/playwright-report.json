@@ -1,0 +1,230 @@
+{
+  "config": {
+    "configFile": "/work/playwright.config.js",
+    "rootDir": "/work/tests",
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": null,
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "reporter": [
+      [
+        "json"
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 15000
+    },
+    "quiet": false,
+    "projects": [
+      {
+        "outputDir": "/work/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {},
+        "id": "chromium",
+        "name": "chromium",
+        "testDir": "/work/tests",
+        "testIgnore": [],
+        "testMatch": [
+          "**/*.@(spec|test).?(c|m)[jt]s?(x)"
+        ],
+        "timeout": 30000
+      }
+    ],
+    "shard": null,
+    "updateSnapshots": "missing",
+    "version": "1.49.1",
+    "workers": 8,
+    "webServer": {
+      "command": "node server.js",
+      "url": "http://localhost:4173",
+      "reuseExistingServer": true
+    }
+  },
+  "suites": [
+    {
+      "title": "shop.spec.js",
+      "file": "shop.spec.js",
+      "column": 0,
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "checkout",
+          "file": "shop.spec.js",
+          "line": 3,
+          "column": 6,
+          "specs": [
+            {
+              "title": "home links to the cart",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "status": "passed",
+                      "duration": 219,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-11-29T17:12:39.396Z",
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "a63ca64a6f071281070d-f5a23e7b6b0df2169afe",
+              "file": "shop.spec.js",
+              "line": 4,
+              "column": 3
+            },
+            {
+              "title": "cart shows the total with tax",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "status": "failed",
+                      "duration": 2107,
+                      "error": {
+                        "message": "Error: \u001b[31mTimed out 2000ms waiting for \u001b[39m\u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveText\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nLocator: locator('#total')\nExpected string: \u001b[32m\"Total: 1\u001b[7m1.5\u001b[27m0\"\u001b[39m\nReceived string: \u001b[31m\"Total: 10\"\u001b[39m\nCall log:\n\u001b[2m  - expect.toHaveText with timeout 2000ms\u001b[22m\n\u001b[2m  - waiting for locator('#total')\u001b[22m\n\u001b[2m    6 × locator resolved to <p id=\"total\">Total: 10</p>\u001b[22m\n\u001b[2m      - unexpected value \"Total: 10\"\u001b[22m\n",
+                        "stack": "Error: \u001b[31mTimed out 2000ms waiting for \u001b[39m\u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveText\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nLocator: locator('#total')\nExpected string: \u001b[32m\"Total: 1\u001b[7m1.5\u001b[27m0\"\u001b[39m\nReceived string: \u001b[31m\"Total: 10\"\u001b[39m\nCall log:\n\u001b[2m  - expect.toHaveText with timeout 2000ms\u001b[22m\n\u001b[2m  - waiting for locator('#total')\u001b[22m\n\u001b[2m    6 × locator resolved to <p id=\"total\">Total: 10</p>\u001b[22m\n\u001b[2m      - unexpected value \"Total: 10\"\u001b[22m\n\n    at /work/tests/shop.spec.js:12:42",
+                        "matcherResult": {
+                          "name": "toHaveText",
+                          "expected": "Total: 11.50",
+                          "message": "\u001b[31mTimed out 2000ms waiting for \u001b[39m\u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveText\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nLocator: locator('#total')\nExpected string: \u001b[32m\"Total: 1\u001b[7m1.5\u001b[27m0\"\u001b[39m\nReceived string: \u001b[31m\"Total: 10\"\u001b[39m\nCall log:\n\u001b[2m  - expect.toHaveText with timeout 2000ms\u001b[22m\n\u001b[2m  - waiting for locator('#total')\u001b[22m\n\u001b[2m    6 × locator resolved to <p id=\"total\">Total: 10</p>\u001b[22m\n\u001b[2m      - unexpected value \"Total: 10\"\u001b[22m\n",
+                          "pass": false,
+                          "actual": "Total: 10",
+                          "log": [
+                            "  - expect.toHaveText with timeout 2000ms",
+                            "  - waiting for locator('#total')",
+                            "    6 × locator resolved to <p id=\"total\">Total: 10</p>",
+                            "      - unexpected value \"Total: 10\""
+                          ],
+                          "timeout": 2000
+                        },
+                        "location": {
+                          "file": "/work/tests/shop.spec.js",
+                          "column": 42,
+                          "line": 12
+                        },
+                        "snippet": "  10 |   test('cart shows the total with tax', async ({ page }) => {\n  11 |     await page.goto('/cart');\n> 12 |     await expect(page.locator('#total')).toHaveText('Total: 11.50', { timeout: 2000 });\n     |                                          ^\n  13 |   });\n  14 |\n  15 |   test.skip('coupon codes', async () => {});"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/work/tests/shop.spec.js",
+                            "column": 42,
+                            "line": 12
+                          },
+                          "message": "Error: \u001b[31mTimed out 2000ms waiting for \u001b[39m\u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveText\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nLocator: locator('#total')\nExpected string: \u001b[32m\"Total: 1\u001b[7m1.5\u001b[27m0\"\u001b[39m\nReceived string: \u001b[31m\"Total: 10\"\u001b[39m\nCall log:\n\u001b[2m  - expect.toHaveText with timeout 2000ms\u001b[22m\n\u001b[2m  - waiting for locator('#total')\u001b[22m\n\u001b[2m    6 × locator resolved to <p id=\"total\">Total: 10</p>\u001b[22m\n\u001b[2m      - unexpected value \"Total: 10\"\u001b[22m\n\n\n  10 |   test('cart shows the total with tax', async ({ page }) => {\n  11 |     await page.goto('/cart');\n> 12 |     await expect(page.locator('#total')).toHaveText('Total: 11.50', { timeout: 2000 });\n     |                                          ^\n  13 |   });\n  14 |\n  15 |   test.skip('coupon codes', async () => {});\n    at /work/tests/shop.spec.js:12:42"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-11-29T17:12:39.769Z",
+                      "attachments": [
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "/work/test-results/shop-checkout-cart-shows-the-total-with-tax-chromium/test-failed-1.png"
+                        },
+                        {
+                          "name": "trace",
+                          "contentType": "application/zip",
+                          "path": "/work/test-results/shop-checkout-cart-shows-the-total-with-tax-chromium/trace.zip"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/work/tests/shop.spec.js",
+                        "column": 42,
+                        "line": 12
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "a63ca64a6f071281070d-2545f76b2ffdc246e576",
+              "file": "shop.spec.js",
+              "line": 10,
+              "column": 3
+            },
+            {
+              "title": "coupon codes",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [
+                    {
+                      "type": "skip"
+                    }
+                  ],
+                  "expectedStatus": "skipped",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": -1,
+                      "status": "skipped",
+                      "duration": 0,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-11-29T17:12:41.907Z",
+                      "attachments": []
+                    }
+                  ],
+                  "status": "skipped"
+                }
+              ],
+              "id": "a63ca64a6f071281070d-297f2be5c5dce71158ea",
+              "file": "shop.spec.js",
+              "line": 15,
+              "column": 8
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-11-29T17:12:38.366Z",
+    "duration": 3555.37,
+    "expected": 1,
+    "skipped": 1,
+    "unexpected": 1,
+    "flaky": 0
+  }
+}

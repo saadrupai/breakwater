@@ -5,7 +5,7 @@
 | Stack | Detected by | Test frameworks recognised | Tests run with |
 |---|---|---|---|
 | Go | `go.mod` | go test, testify, ginkgo, testcontainers | `go test -json -cover` |
-| JavaScript / TypeScript | `package.json` | jest, vitest, mocha, ava, node:test, Playwright, Cypress, supertest | `npm test` |
+| JavaScript / TypeScript (incl. `.vue`, `.svelte`) | `package.json` | jest, vitest, mocha, ava, node:test, Playwright, Cypress, supertest | `npm test` |
 | Python | `pyproject.toml`, `setup.py`, `requirements.txt` | pytest, unittest | `python -m pytest` / `unittest` |
 | Java / Kotlin | `pom.xml`, `build.gradle(.kts)` | JUnit | Maven (`mvnw`) / Gradle (`gradlew`) |
 | C# / F# / VB (.NET) | `.sln`, `.csproj`, `.fsproj` | xUnit, NUnit, MSTest, coverlet | `dotnet test` |
