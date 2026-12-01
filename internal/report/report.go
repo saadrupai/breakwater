@@ -233,9 +233,9 @@ func (r *Report) Markdown(top int) string {
 	}
 
 	b.WriteString("\n## Not covered by this scan\n\n" +
-		"- \"Tested\" means a matching test file exists, not that the tests are good. Mutation testing (planned) checks that.\n" +
+		"- \"Tested\" means a matching test file exists, not that the tests are good. Mutation testing (`qa_mutate`, `/qa-tests`) checks that.\n" +
 		"- Line coverage comes from this run (`--run`) or from the newest coverage report found in the project; old reports are marked with their age.\n" +
-		"- End-to-end, performance and security testing are out of scope for this phase.\n")
+		"- This scan is static: E2E (`qa_e2e`), API probing (`qa_api_probe`), Pact (`qa_pact`) and release checks (`qa_release`) are separate tools. Performance and security testing are out of scope.\n")
 	return b.String()
 }
 
