@@ -1,9 +1,11 @@
 {
   "name": "breakwater",
   "version": "0.1.0",
-  "description": "A senior QA for any codebase: finds every project, what's untested and what's riskiest, runs test suites on request, and reports what to test first.",
+  "description": "A senior QA for any codebase in 13 language families: risk map and real coverage, test only what changed, mutation testing, API and Pact contract checks, E2E runs, bug reports and release sign-off.",
+  "homepage": "https://github.com/saadrupai/breakwater",
+  "repository": "https://github.com/saadrupai/breakwater",
   "author": { "name": "Saad Rupai" },
-  "license": "Proprietary",
-  "keywords": ["qa", "testing", "test-coverage", "risk", "microservices", "mcp"],
+  "license": "MIT",
+  "keywords": ["qa", "testing", "test-coverage", "mutation-testing", "pact", "contract-testing", "microservices", "mcp"],
   "network": { "hosts": [] }
 }

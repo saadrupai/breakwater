@@ -1,38 +1,53 @@
 # Breakwater
 
-A senior QA for any codebase: one repo, a monorepo or a whole folder of microservices, in Go, JavaScript/TypeScript, Python, Java/Kotlin, C#/.NET, Rust, PHP, Ruby, Scala, Swift, C/C++, Elixir and Dart/Flutter, with real line coverage for all of them.
+[![ci](https://github.com/saadrupai/breakwater/actions/workflows/ci.yml/badge.svg)](https://github.com/saadrupai/breakwater/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-Phase 1 (this version) scans a workspace and writes a QA report: what's there, what's untested, what's most likely to hurt, and what to do first. It only reads files unless you pass `--run`.
+A senior QA engineer for any codebase, inside Claude Code (or any MCP client). One repo, a monorepo or a whole folder of microservices, in Go, JavaScript/TypeScript, Python, Java/Kotlin, C#/.NET, Rust, PHP, Ruby, Scala, Swift, C/C++, Elixir and Dart/Flutter, with real line coverage for all of them.
+
+- **Where to test first:** every project, what's untested, and a risk map (size × recent changes × missing tests × money/auth/data/concurrency code).
+- **Test only what changed:** the exact tests your change affects, and diff coverage of your changed lines.
+- **Tests proven to catch bugs:** language-agnostic mutation testing in a temporary copy of your project.
+- **APIs and contracts:** API coverage from OpenAPI/Swagger/proto, probing a local server with generated cases, throwaway docker-compose environments, breaking-change detection with the callers in other services, and Pact consumer contracts checked against OpenAPI and replayed against a local provider.
+- **Web UIs and releases:** E2E route coverage, Playwright/Cypress runs with evidence, smoke checks, reproducible bug reports and a GO / NO-GO release sign-off.
+
+Go standard library only, no telemetry, never edits your source files, and only talks to localhost.
+
+## Install
+
+As a Claude Code plugin:
 
 ```
-go build -o bin/breakwater ./cmd/breakwater
-bin/breakwater scan ~/work/my-platform            # Markdown report on stdout
-bin/breakwater scan ~/work/my-platform --run      # also run each project's tests
-bin/breakwater scan . --json --out qa.json        # machine-readable
+/plugin marketplace add saadrupai/breakwater
+/plugin install breakwater@breakwater
 ```
 
-## Documentation
+On first use the plugin uses `breakwater` from your `PATH`, or builds it from source if Go 1.23+ is installed, or downloads the release binary for your system and verifies its SHA-256 checksum.
 
-Full user docs are in [docs/](docs/README.md): [getting started](docs/getting-started.md), [the daily workflow](docs/workflow.md), [commands](docs/commands.md), [tools](docs/tools.md), [languages and coverage](docs/languages.md), [testing only what changed](docs/change-based-testing.md), [mutation testing](docs/mutation-testing.md), [API testing](docs/api-testing.md), [contracts](docs/contracts.md), [E2E](docs/e2e-testing.md), [bug reports](docs/bug-reports.md), [release sign-off](docs/release-signoff.md), [configuration](docs/configuration.md), [licensing](docs/licensing.md), [security](docs/security.md), [CLI](docs/cli.md), [troubleshooting](docs/troubleshooting.md).
+As a command-line tool:
+
+```
+go install github.com/saadrupai/breakwater/cmd/breakwater@latest
+breakwater scan ~/work/my-platform            # Markdown QA report
+breakwater scan ~/work/my-platform --run      # also run each project's tests with coverage
+breakwater scan . --json --out qa.json        # machine-readable
+```
+
+For any MCP client: `{"command": "breakwater", "args": ["mcp", "--workspace", "/path/to/workspace"]}`.
 
 ## The workflow in one minute
 
 1. `/qa-init` once: finds every project, runs each suite with coverage, saves a baseline in `.breakwater/`.
 2. Each session starts with one line of QA status (hook).
 3. Work on a feature or fix. When Claude finishes a task that changed untested code, you get one non-blocking reminder (hook).
-4. `/qa-changed`: runs only the affected tests (Go package graph, import chains, jest related tests, JVM classes), shows diff coverage (your changed lines no test runs), touched API endpoints and breaking contract changes with their callers.
+4. `/qa-changed`: runs only the affected tests (Go package graph, import chains, jest related tests, JVM classes), shows diff coverage, touched API endpoints and breaking contract changes with their callers.
 5. `/qa-tests <file>` writes the missing tests, each file approved by you, proven by mutation testing.
+6. Before shipping: `/qa-pact`, `/qa-api`, `/qa-e2e`, `/qa-bugs`, `/qa-release`.
 
-## Use it from Claude Code (or any MCP client)
+`breakwater mcp` serves 21 tools over stdio (see [docs/tools.md](docs/tools.md)); the plugin adds 9 slash commands, a skill and three hooks (session status, approval before test-file writes, end-of-task reminder).
 
-`breakwater mcp` serves 21 tools over stdio (see [docs/tools.md](docs/tools.md)). The repo is also a Claude Code plugin with `/qa`, `/qa-init`, `/qa-changed`, `/qa-tests <file>`, `/qa-api`, `/qa-pact`, `/qa-e2e`, `/qa-bugs` and `/qa-release`, a skill, and three hooks (session status, approval before test-file writes, end-of-task reminder).
+## Documentation
 
-Private install, from a local clone:
-```
-claude plugin marketplace add /path/to/breakwater
-claude plugin install breakwater@breakwater-local
-```
-Or for any MCP client: `{"command": "breakwater", "args": ["mcp", "--workspace", "/path/to/workspace"]}`.
+Full docs are in [docs/](docs/README.md): [getting started](docs/getting-started.md), [the daily workflow](docs/workflow.md), [commands](docs/commands.md), [tools](docs/tools.md), [languages and coverage](docs/languages.md), [testing only what changed](docs/change-based-testing.md), [mutation testing](docs/mutation-testing.md), [API testing](docs/api-testing.md), [contracts](docs/contracts.md), [Pact](docs/pact.md), [E2E](docs/e2e-testing.md), [bug reports](docs/bug-reports.md), [release sign-off](docs/release-signoff.md), [configuration](docs/configuration.md), [security](docs/security.md), [CLI](docs/cli.md), [troubleshooting](docs/troubleshooting.md).
 
 ## Line coverage in every language
 
@@ -55,7 +70,7 @@ Where coverage comes from:
 
 Report paths are matched to files whether they're absolute, project-relative, Go import paths or Java package paths; ambiguous names are never guessed. Measured coverage then drives the risk score: a file with a test file but 0% coverage is treated as untested.
 
-## Tests that are proven to catch bugs (phase 2)
+## Tests that are proven to catch bugs
 
 Coverage only says a line ran. Breakwater also checks that the tests would notice if that line were wrong:
 
@@ -63,7 +78,7 @@ Coverage only says a line ran. Breakwater also checks that the tests would notic
 - `qa_mutate <file>`: mutation testing in any language. It plants one bug at a time (`==`→`!=`, `<`→`<=`, `+`→`-`, `&&`→`||`, `true`→`false`) in a **temporary copy** of the project, runs the tests, and lists every bug they missed with its line. It mutates only lines tests execute, and says how many lines no test runs, so a high score can't hide untested code. Operators inside strings and comments, generics (`List<T>`), arrows and channels are left alone; mutants that don't compile are ignored.
 - `/qa-tests <file>` in Claude Code: plan → propose → write tests one file at a time (a hook makes Claude Code ask before any test file is written) → run → mutate → close the gaps.
 
-## API testing from your contracts (phase 3)
+## API testing from your contracts
 
 - **API coverage**: for every OpenAPI 3, Swagger 2 (YAML or JSON) and gRPC `.proto` contract, which endpoints or RPCs a test calls (path + method, or RPC name, in any language's tests) and which none do. Shown in `breakwater scan` and `qa_api`.
 - **Generated cases** per endpoint: a valid request built from the schema, each required field missing, wrong types, values outside min/max/length, values outside an enum, an unknown id (expects 404) and no credentials (expects 401/403).
@@ -95,30 +110,14 @@ It skips dependencies, build output and anything your `.gitignore` excludes, gen
 
 ## Limits (said out loud)
 
-- "Tested" means a test exists for the file, not that the tests are good. Mutation testing (phase 2) checks that.
+- "Tested" means a test exists for the file, not that the tests are good. Mutation testing checks that.
 - Sensitive-area detection matches whole words in paths and code, including comments and strings, so a file that only mentions "payments" in text is tagged too.
 - `--run` executes the project's own test code. Use it on code you trust, ideally in a container.
 
-## Roadmap
+## Contributing
 
-1. **Scan + report + coverage in every language**
-2. **Tests proven by mutation testing, per-file approval**
-3. **API tests from contracts, throwaway environments**
-4. **Change-based testing with diff coverage, contract checks between services, init/session/stop hooks**
-5. **Web UI E2E (route coverage, Playwright/Cypress with evidence, smoke checks), confirmed bug reports, release sign-off** (this version)
-
-
-## Plans and license keys
-
-Free: scan, risk map, coverage, test runs, API coverage, setup, change detection. Pro/Team: test plans, mutation testing, testing only what changed with diff coverage, contract checks, API probing and throwaway environments, E2E runs and smoke checks, bug reports, release sign-off. See [docs/licensing.md](docs/licensing.md).
-
-```
-breakwater license status
-breakwater license activate BW1.xxxxx      # or set BREAKWATER_LICENSE
-```
-
-Keys are Ed25519-signed and checked offline; the binary holds only the public key. The owner issues keys with `bw-license` (not shipped) and a private key kept outside the repository.
+Issues and pull requests are welcome. `go vet ./... && go test ./...` must pass; the code uses only the Go standard library. `BREAKWATER_DOCKER_TESTS=1` also runs the Docker-based environment test.
 
 ## License
 
-Proprietary. All rights reserved. See LICENSE.
+[MIT](LICENSE)

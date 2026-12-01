@@ -9,7 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/saadrupai/breakwater/internal/license"
 	"github.com/saadrupai/breakwater/internal/mcp"
 	"github.com/saadrupai/breakwater/internal/run"
 )
@@ -17,7 +16,7 @@ import (
 func proTools(t *testing.T, root string) map[string]mcp.Tool {
 	t.Helper()
 	out := map[string]mcp.Tool{}
-	for _, tl := range All(Config{Root: root, Runner: run.Runner{Exec: run.RealExec, TempDir: t.TempDir()}, License: func() license.Status { return license.Status{Plan: license.Pro} }}) {
+	for _, tl := range All(Config{Root: root, Runner: run.Runner{Exec: run.RealExec, TempDir: t.TempDir()}}) {
 		out[tl.Name] = tl
 	}
 	return out

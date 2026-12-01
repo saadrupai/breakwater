@@ -109,7 +109,7 @@ func flowTools(c Config) []mcp.Tool {
 					fmt.Fprintf(&out, "- API %s: %s operations tested\n", spec, v)
 				}
 				fmt.Fprintf(&out, "\nEnd-of-task reminders: %s.\n\nNext steps:\n1. /qa shows your riskiest untested files.\n2. Work as usual; at the end of a task you'll be reminded if changed code is untested.\n3. /qa-changed tests only what you touched and shows changed lines no test runs.", cfg.OnStop)
-				return out.String() + c.upsell("steps 3+ (testing what changed, writing proven tests, API/E2E checks, release sign-off) are Pro"), nil
+				return out.String(), nil
 			},
 		},
 		{
@@ -129,15 +129,12 @@ func flowTools(c Config) []mcp.Tool {
 					return "", err
 				}
 				out := w.text(false)
-				if len(w.affected) > 0 {
-					out += c.upsell("`/qa-changed` runs only these tests and shows which of your changed lines no test runs")
-				}
 				return out, nil
 			},
 		},
 		{
 			Name:        "qa_test_changes",
-			Description: "(Pro) Test only what changed: runs the affected tests (narrowed per stack; whole suite where it can't be narrowed safely) and reports results plus diff coverage, meaning which of the changed lines tests execute, with the exact uncovered lines. Also flags breaking contract changes. Executes project tests; never changes files.",
+			Description: "Test only what changed: runs the affected tests (narrowed per stack; whole suite where it can't be narrowed safely) and reports results plus diff coverage, meaning which of the changed lines tests execute, with the exact uncovered lines. Also flags breaking contract changes. Executes project tests; never changes files.",
 			InputSchema: obj(map[string]any{"base": baseProp}),
 			Annotations: ann("Test what changed", mcp.Annotations{ReadOnlyHint: false, DestructiveHint: false, IdempotentHint: false, OpenWorldHint: false}),
 			Handler: func(raw json.RawMessage) (string, error) {
@@ -145,9 +142,6 @@ func flowTools(c Config) []mcp.Tool {
 					Base string `json:"base"`
 				}](raw)
 				if err != nil {
-					return "", err
-				}
-				if err := c.pro("qa_test_changes"); err != nil {
 					return "", err
 				}
 				w, err := gatherChanges(c, a.Base)
@@ -166,7 +160,7 @@ func flowTools(c Config) []mcp.Tool {
 		},
 		{
 			Name:        "qa_contracts",
-			Description: "(Pro) Contract checks between services: compares each changed API contract (OpenAPI, Swagger, .proto) with its version at the base commit, lists breaking changes (removed operations or fields, new required inputs, type changes, narrowed/widened enums, protobuf field number or type changes and reused numbers) and finds the code in other services of the workspace that calls what changed. Read-only.",
+			Description: "Contract checks between services: compares each changed API contract (OpenAPI, Swagger, .proto) with its version at the base commit, lists breaking changes (removed operations or fields, new required inputs, type changes, narrowed/widened enums, protobuf field number or type changes and reused numbers) and finds the code in other services of the workspace that calls what changed. Read-only.",
 			InputSchema: obj(map[string]any{"base": baseProp, "spec": str("Only this contract file (workspace-relative).")}),
 			Annotations: ann("Contract check", mcp.Annotations{ReadOnlyHint: true, DestructiveHint: false, IdempotentHint: true, OpenWorldHint: false}),
 			Handler: func(raw json.RawMessage) (string, error) {
@@ -175,9 +169,6 @@ func flowTools(c Config) []mcp.Tool {
 					Spec string `json:"spec"`
 				}](raw)
 				if err != nil {
-					return "", err
-				}
-				if err := c.pro("qa_contracts"); err != nil {
 					return "", err
 				}
 				w, err := gatherChanges(c, a.Base)

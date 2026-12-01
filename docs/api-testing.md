@@ -29,7 +29,7 @@ For each operation, Breakwater generates:
 
 `qa_api` with `cases: true` lists them without sending anything.
 
-## Probing a running server: `qa_api_probe` (Pro)
+## Probing a running server: `qa_api_probe`
 
 ```
 qa_api_probe base_url=http://localhost:8080
@@ -50,7 +50,7 @@ It reports:
 - **Real ids:** pass `ids: {"id": "42"}` so happy paths for `/orders/{id}` can run. Without one they're skipped, and the report says why.
 - **Auth:** pass `auth: "Bearer <token for your local app>"`. It's sent only on authenticated cases and never printed.
 
-## Throwaway environments: `qa_env` (Pro)
+## Throwaway environments: `qa_env`
 
 ```
 qa_env action=up            → Environment breakwater-49d02c6b is up: api → http://localhost:32769

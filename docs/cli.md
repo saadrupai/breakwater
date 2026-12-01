@@ -22,10 +22,6 @@ The report contains: projects (stack, framework, files, untested files, line cov
 
 Runs the MCP server over stdio for Claude Code, Cursor or any MCP client. The workspace defaults to `$BREAKWATER_WORKSPACE`, then the current folder.
 
-## `breakwater license [status | activate KEY | deactivate]`
-
-See [Plans and licensing](licensing.md).
-
 ## `breakwater hook <session-start | pre-write | stop>`
 
 Used by the Claude Code plugin. Reads the hook's JSON on stdin and prints its answer. Safe to ignore unless you're wiring hooks into another tool.

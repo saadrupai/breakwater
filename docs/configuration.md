@@ -40,7 +40,6 @@ Delete the folder to reset Breakwater for a workspace.
 
 | Variable | Used for |
 |---|---|
-| `BREAKWATER_LICENSE` | License key (takes precedence over an activated key) |
 | `BREAKWATER_WORKSPACE` | Workspace root for `breakwater mcp` when `--workspace` isn't given |
 
 ## Turning hooks off

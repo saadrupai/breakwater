@@ -1,4 +1,4 @@
-# Proving tests catch bugs (Pro)
+# Proving tests catch bugs
 
 Coverage says a line *ran*. It doesn't say a test would *notice* if the line were wrong. Breakwater checks both.
 

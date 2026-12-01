@@ -20,7 +20,7 @@ func pactTools(c Config) []mcp.Tool {
 	return []mcp.Tool{
 		{
 			Name:        "qa_pact",
-			Description: "(Pro) Bi-directional contract testing without a broker: reads the Pact files consumers generate (Pact specification v2, v3 and v4) and checks every HTTP interaction against the provider's OpenAPI/Swagger contract: operations that don't exist, wrong path/query parameter types, missing required request fields, response fields the consumer reads that the contract doesn't have, status codes the contract never returns, values outside enums (Pact matching rules respected). Read-only; nothing is sent anywhere.",
+			Description: "Bi-directional contract testing without a broker: reads the Pact files consumers generate (Pact specification v2, v3 and v4) and checks every HTTP interaction against the provider's OpenAPI/Swagger contract: operations that don't exist, wrong path/query parameter types, missing required request fields, response fields the consumer reads that the contract doesn't have, status codes the contract never returns, values outside enums (Pact matching rules respected). Read-only; nothing is sent anywhere.",
 			InputSchema: obj(map[string]any{"pact": pactProp, "spec": specProp}),
 			Annotations: ann("Pact vs OpenAPI", readOnly),
 			Handler: func(raw json.RawMessage) (string, error) {
@@ -29,9 +29,6 @@ func pactTools(c Config) []mcp.Tool {
 					Spec string `json:"spec"`
 				}](raw)
 				if err != nil {
-					return "", err
-				}
-				if err := c.pro("qa_pact"); err != nil {
 					return "", err
 				}
 				res, files, err := loadPacts(c, a.Pact)
@@ -47,7 +44,7 @@ func pactTools(c Config) []mcp.Tool {
 		},
 		{
 			Name:        "qa_pact_verify",
-			Description: "(Pro) Provider verification without the Pact CLI: replays each consumer interaction from the Pact files against a RUNNING local provider and compares status, headers and body with Pact matching rules (type, regex, integer/decimal, eachLike with min; extra response fields allowed). Provider states are set up through state_url (Pact's state change endpoint) when given. Only local addresses. GET/HEAD/OPTIONS are replayed by default; allow_writes replays the rest (use a throwaway environment from qa_env).",
+			Description: "Provider verification without the Pact CLI: replays each consumer interaction from the Pact files against a RUNNING local provider and compares status, headers and body with Pact matching rules (type, regex, integer/decimal, eachLike with min; extra response fields allowed). Provider states are set up through state_url (Pact's state change endpoint) when given. Only local addresses. GET/HEAD/OPTIONS are replayed by default; allow_writes replays the rest (use a throwaway environment from qa_env).",
 			InputSchema: obj(map[string]any{
 				"base_url":     str("Where the provider runs locally, e.g. http://localhost:8080"),
 				"pact":         pactProp,
@@ -67,9 +64,6 @@ func pactTools(c Config) []mcp.Tool {
 					Auth        string `json:"auth"`
 				}](raw)
 				if err != nil {
-					return "", err
-				}
-				if err := c.pro("qa_pact_verify"); err != nil {
 					return "", err
 				}
 				_, files, err := loadPacts(c, a.Pact)

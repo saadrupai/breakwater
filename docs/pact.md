@@ -1,4 +1,4 @@
-# Pact consumer contracts (Pro)
+# Pact consumer contracts
 
 If your consumers write [Pact](https://docs.pact.io) tests, Breakwater uses the pact files they produce. You don't need a Pact Broker, the Pact CLI or anything else installed.
 

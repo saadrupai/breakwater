@@ -1,16 +1,12 @@
 #!/usr/bin/env bash
 # Builds Breakwater release archives for every platform plus SHA256SUMS into dist/release/<version>/.
-# Usage: scripts/release.sh 0.2.0 [pricing-url]
+# Usage: scripts/release.sh 0.2.0
 set -euo pipefail
-version="${1:?usage: scripts/release.sh VERSION [PRICING_URL]}"
-pricing="${2:-}"
+version="${1:?usage: scripts/release.sh VERSION}"
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 out="$root/dist/release/$version"
 rm -rf "$out" && mkdir -p "$out"
 ldflags="-s -w -X main.version=$version"
-if [ -n "$pricing" ]; then
-  ldflags="$ldflags -X github.com/saadrupai/breakwater/internal/license.PricingURL=$pricing"
-fi
 for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
   os="${target%/*}"; arch="${target#*/}"
   name="breakwater_${version}_${os}_${arch}"

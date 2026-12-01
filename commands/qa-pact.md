@@ -1,5 +1,5 @@
 ---
-description: Check consumer Pact files against the provider's OpenAPI contract, then verify the running provider (Pro)
+description: Check consumer Pact files against the provider's OpenAPI contract, then verify the running provider
 argument-hint: "[pact file] [provider base url]"
 ---
 

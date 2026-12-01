@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/saadrupai/breakwater/internal/license"
 	"github.com/saadrupai/breakwater/internal/mcp"
 	"github.com/saadrupai/breakwater/internal/run"
 )
@@ -21,9 +20,9 @@ const webOrdersPact = `{"consumer": {"name": "web"}, "provider": {"name": "order
   {"description": "no order", "request": {"method": "GET", "path": "/orders/2"}, "response": {"status": 404}}
  ], "metadata": {"pactSpecification": {"version": "3.0.0"}}}`
 
-func toolsWithPlan(t *testing.T, root string, plan string) map[string]mcp.Tool {
+func pactToolset(t *testing.T, root string) map[string]mcp.Tool {
 	tools := map[string]mcp.Tool{}
-	for _, tl := range All(Config{Root: root, Runner: run.Runner{Exec: run.RealExec, TempDir: t.TempDir()}, License: func() license.Status { return license.Status{Plan: plan} }}) {
+	for _, tl := range All(Config{Root: root, Runner: run.Runner{Exec: run.RealExec, TempDir: t.TempDir()}}) {
 		tools[tl.Name] = tl
 	}
 	return tools
@@ -44,7 +43,7 @@ func TestPactCheckVerifyAndContracts(t *testing.T) {
 	})
 	gitRun(t, root, "add", ".")
 	gitRun(t, root, "commit", "-qm", "base")
-	tools := toolsWithPlan(t, root, license.Pro)
+	tools := pactToolset(t, root)
 
 	out, err := call(t, tools["qa_pact"], `{}`)
 	if err != nil || !strings.Contains(out, "2 consumer interactions in 1 pact files, 0 broken") || !strings.Contains(out, "all compatible") {
@@ -85,8 +84,4 @@ func TestPactCheckVerifyAndContracts(t *testing.T) {
 		t.Error("only local providers")
 	}
 
-	free := toolsWithPlan(t, root, license.Free)
-	if _, err := call(t, free["qa_pact"], `{}`); err == nil {
-		t.Error("qa_pact is Pro")
-	}
 }

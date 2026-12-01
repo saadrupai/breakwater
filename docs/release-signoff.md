@@ -1,4 +1,4 @@
-# Release sign-off (Pro): `qa_release`
+# Release sign-off: `qa_release`
 
 One verdict before you ship: **GO**, **GO WITH RISKS** or **NO-GO**, with the reasons.
 

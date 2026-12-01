@@ -1,12 +1,12 @@
 {
   "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
-  "name": "breakwater-local",
-  "description": "Local marketplace for the Breakwater plugin (private).",
+  "name": "breakwater",
+  "description": "Breakwater: an open-source senior QA for Claude Code.",
   "owner": { "name": "Saad Rupai" },
   "plugins": [
     {
       "name": "breakwater",
-      "description": "A senior QA for any codebase: projects, untested code, risk map, test runs, QA report.",
+      "description": "A senior QA for any codebase: risk map, coverage in every language, test only what changed, mutation testing, API/Pact contracts, E2E, release sign-off.",
       "version": "0.1.0",
       "author": { "name": "Saad Rupai" },
       "category": "development",

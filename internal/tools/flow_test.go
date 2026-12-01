@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/saadrupai/breakwater/internal/license"
 	"github.com/saadrupai/breakwater/internal/mcp"
 	"github.com/saadrupai/breakwater/internal/run"
 	"github.com/saadrupai/breakwater/internal/state"
@@ -52,7 +51,7 @@ func TestDailyFlowEndToEnd(t *testing.T) {
 	gitRun(t, root, "commit", "-qm", "base")
 
 	tools := map[string]mcp.Tool{}
-	for _, tl := range All(Config{Root: root, Runner: run.Runner{Exec: run.RealExec, TempDir: t.TempDir()}, License: func() license.Status { return license.Status{Plan: license.Pro} }}) {
+	for _, tl := range All(Config{Root: root, Runner: run.Runner{Exec: run.RealExec, TempDir: t.TempDir()}}) {
 		tools[tl.Name] = tl
 	}
 
@@ -143,7 +142,7 @@ func TestContractsFindBreakingChangesAndCallers(t *testing.T) {
 	put(t, root, map[string]string{"orders/api/openapi.yaml": strings.Replace(spec, "                  total: {type: number}\n", "", 1)})
 
 	tools := map[string]mcp.Tool{}
-	for _, tl := range All(Config{Root: root, License: func() license.Status { return license.Status{Plan: license.Pro} }}) {
+	for _, tl := range All(Config{Root: root}) {
 		tools[tl.Name] = tl
 	}
 	out, err := call(t, tools["qa_contracts"], `{}`)
@@ -155,15 +154,8 @@ func TestContractsFindBreakingChangesAndCallers(t *testing.T) {
 			t.Errorf("qa_contracts missing %q:\n%s", want, out)
 		}
 	}
-	free := map[string]mcp.Tool{}
-	for _, tl := range All(Config{Root: root}) {
-		free[tl.Name] = tl
-	}
-	if _, err := call(t, free["qa_contracts"], `{}`); err == nil {
-		t.Error("qa_contracts is Pro")
-	}
-	if out, err := call(t, free["qa_changes"], `{}`); err != nil || !strings.Contains(out, "BREAKING") {
-		t.Errorf("qa_changes is free and mentions the breaking contract: %v\n%s", err, out)
+	if out, err := call(t, tools["qa_changes"], `{}`); err != nil || !strings.Contains(out, "BREAKING") {
+		t.Errorf("qa_changes mentions the breaking contract: %v\n%s", err, out)
 	}
 }
 
@@ -183,7 +175,7 @@ func TestNewEditAfterTestingRemindsAgain(t *testing.T) {
 	}
 	put(t, root, map[string]string{"a/a.go": "package a\n\nfunc F() int { return 2 }\n"})
 	tools := map[string]mcp.Tool{}
-	for _, tl := range All(Config{Root: root, Runner: run.Runner{Exec: run.RealExec, TempDir: t.TempDir()}, License: func() license.Status { return license.Status{Plan: license.Pro} }}) {
+	for _, tl := range All(Config{Root: root, Runner: run.Runner{Exec: run.RealExec, TempDir: t.TempDir()}}) {
 		tools[tl.Name] = tl
 	}
 	if _, err := call(t, tools["qa_test_changes"], `{}`); err != nil {

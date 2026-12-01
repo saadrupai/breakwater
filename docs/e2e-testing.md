@@ -21,7 +21,7 @@ It then checks which routes your end-to-end tests open (`page.goto(...)`, `cy.vi
 - /orders/:id ✓ e2e/orders.spec.ts:4
 ```
 
-## Running Playwright or Cypress (Pro): `qa_e2e_run`
+## Running Playwright or Cypress: `qa_e2e_run`
 
 - Runs your existing suite: Playwright with its JSON reporter, Cypress with JUnit.
 - Reports passed, failed, skipped and **flaky** tests (tests that passed on Playwright's retry).
@@ -31,7 +31,7 @@ It then checks which routes your end-to-end tests open (`page.goto(...)`, `cy.vi
 
 It uses the Playwright or Cypress installed in your project (`node_modules`). If it isn't installed, Breakwater says how to install it instead of failing.
 
-## Smoke check (Pro): `qa_smoke`
+## Smoke check: `qa_smoke`
 
 Crawls a running app at a local URL and checks every same-origin page and asset:
 

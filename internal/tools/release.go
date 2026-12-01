@@ -79,15 +79,12 @@ func phase5Tools(c Config) []mcp.Tool {
 					b.WriteString("\n")
 				}
 				out := strings.TrimRight(b.String(), "\n")
-				if strings.Contains(out, "✗ not visited") {
-					out += c.upsell("`/qa-e2e` runs your Playwright/Cypress suite with screenshots and traces and smoke-checks the running app")
-				}
 				return out, nil
 			},
 		},
 		{
 			Name:        "qa_e2e_run",
-			Description: "(Pro) Run a web app's Playwright or Cypress suite and report passed/failed/flaky tests with the error and the screenshots, traces and videos each failure produced. base_url (local) is passed as BASE_URL / PLAYWRIGHT_BASE_URL / CYPRESS_BASE_URL. Executes the E2E suite.",
+			Description: "Run a web app's Playwright or Cypress suite and report passed/failed/flaky tests with the error and the screenshots, traces and videos each failure produced. base_url (local) is passed as BASE_URL / PLAYWRIGHT_BASE_URL / CYPRESS_BASE_URL. Executes the E2E suite.",
 			InputSchema: obj(map[string]any{"project": str("Web app project (name or path). Optional when there is one."), "base_url": str("Where the app runs locally, if the suite doesn't start it itself."), "grep": str("Only tests whose title matches.")}),
 			Annotations: ann("Run E2E tests", exec),
 			Handler: func(raw json.RawMessage) (string, error) {
@@ -97,9 +94,6 @@ func phase5Tools(c Config) []mcp.Tool {
 					Grep    string `json:"grep"`
 				}](raw)
 				if err != nil {
-					return "", err
-				}
-				if err := c.pro("qa_e2e_run"); err != nil {
 					return "", err
 				}
 				if a.BaseURL != "" {
@@ -125,7 +119,7 @@ func phase5Tools(c Config) []mcp.Tool {
 		},
 		{
 			Name:        "qa_smoke",
-			Description: "(Pro) Smoke-check a running web app at a local URL: crawls same-origin pages (plus static routes found in the code, for single-page apps), checks every page and asset (scripts, styles, images) and reports server errors, broken pages, broken assets and slow pages with the page that links to them. Local addresses only; only GET requests.",
+			Description: "Smoke-check a running web app at a local URL: crawls same-origin pages (plus static routes found in the code, for single-page apps), checks every page and asset (scripts, styles, images) and reports server errors, broken pages, broken assets and slow pages with the page that links to them. Local addresses only; only GET requests.",
 			InputSchema: obj(map[string]any{"base_url": str("Where the app runs locally, e.g. http://localhost:3000."), "max_pages": num("Pages to visit (default 50, max 500).")}, "base_url"),
 			Annotations: ann("Smoke-check a web app", mcp.Annotations{ReadOnlyHint: true, DestructiveHint: false, IdempotentHint: true, OpenWorldHint: false}),
 			Handler: func(raw json.RawMessage) (string, error) {
@@ -134,9 +128,6 @@ func phase5Tools(c Config) []mcp.Tool {
 					MaxPages int    `json:"max_pages"`
 				}](raw)
 				if err != nil {
-					return "", err
-				}
-				if err := c.pro("qa_smoke"); err != nil {
 					return "", err
 				}
 				var extra []string
@@ -171,7 +162,7 @@ func phase5Tools(c Config) []mcp.Tool {
 		},
 		{
 			Name:        "qa_bugs",
-			Description: "(Pro) Find and confirm bugs, then write a report for each: runs the test suites (and optionally probes a local API and runs E2E), re-runs every failure once to tell reproducible bugs from flaky ones, and saves Markdown reports in .breakwater/bugs/ with the exact command to reproduce, expected vs actual, the error output, screenshots/traces, the workspace files in the stack trace and the recent commits that touched them. Executes tests; never changes code.",
+			Description: "Find and confirm bugs, then write a report for each: runs the test suites (and optionally probes a local API and runs E2E), re-runs every failure once to tell reproducible bugs from flaky ones, and saves Markdown reports in .breakwater/bugs/ with the exact command to reproduce, expected vs actual, the error output, screenshots/traces, the workspace files in the stack trace and the recent commits that touched them. Executes tests; never changes code.",
 			InputSchema: obj(map[string]any{
 				"projects": strs("Projects to test (names or paths). Omit for all."),
 				"api_url":  str("Also probe this local API against its contract (read-only cases)."),
@@ -191,9 +182,6 @@ func phase5Tools(c Config) []mcp.Tool {
 					Save     *bool    `json:"save"`
 				}](raw)
 				if err != nil {
-					return "", err
-				}
-				if err := c.pro("qa_bugs"); err != nil {
 					return "", err
 				}
 				found, notes, err := findBugs(c, a.Projects, a.APIURL, a.Spec, a.E2E, a.AppURL)
@@ -229,7 +217,7 @@ func phase5Tools(c Config) []mcp.Tool {
 		},
 		{
 			Name:        "qa_release",
-			Description: "(Pro) Release sign-off: one GO / GO WITH RISKS / NO-GO verdict with reasons. Runs every suite with coverage, re-runs failures to separate real failures from flaky ones, compares coverage with the baseline, measures diff coverage of everything changed since the last release tag (or base), checks contracts for breaking changes, and optionally probes the local API and runs E2E. Rules come from .breakwater/config.json \"release\". Saves the report in .breakwater/releases/.",
+			Description: "Release sign-off: one GO / GO WITH RISKS / NO-GO verdict with reasons. Runs every suite with coverage, re-runs failures to separate real failures from flaky ones, compares coverage with the baseline, measures diff coverage of everything changed since the last release tag (or base), checks contracts for breaking changes, and optionally probes the local API and runs E2E. Rules come from .breakwater/config.json \"release\". Saves the report in .breakwater/releases/.",
 			InputSchema: obj(map[string]any{
 				"base":    str("Compare with this ref (default: the latest tag, else the merge-base with main)."),
 				"api_url": str("Also probe this local API (read-only cases)."),
@@ -247,9 +235,6 @@ func phase5Tools(c Config) []mcp.Tool {
 					AppURL string `json:"app_url"`
 				}](raw)
 				if err != nil {
-					return "", err
-				}
-				if err := c.pro("qa_release"); err != nil {
 					return "", err
 				}
 				return release(c, a.Base, a.APIURL, a.Spec, a.E2E == nil || *a.E2E, a.AppURL)

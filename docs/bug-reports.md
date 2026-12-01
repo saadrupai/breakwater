@@ -1,4 +1,4 @@
-# Bug reports (Pro): `qa_bugs`
+# Bug reports: `qa_bugs`
 
 `qa_bugs` (or `/qa-bugs`) finds problems, **confirms** them, and writes a report a developer can act on immediately.
 

@@ -1,4 +1,4 @@
-# Contracts between services (Pro)
+# Contracts between services
 
 When one service changes its API, the services that call it can break without any of their own code changing. `qa_contracts` catches that before you merge.
 

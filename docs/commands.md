@@ -15,7 +15,7 @@ Sets up the workspace and records a baseline. See [The daily workflow](workflow.
 
 Tests only what changed and reports diff coverage. `base` is an optional git ref (a branch, tag or commit) to compare against; the default is your branch since main, plus uncommitted work. See [Testing only what changed](change-based-testing.md).
 
-## `/qa-tests <file>` (Pro)
+## `/qa-tests <file>`
 
 Writes tests for one file that are proven to catch bugs:
 
@@ -28,23 +28,23 @@ Writes tests for one file that are proven to catch bugs:
 
 If a test exposes a real bug, it reports it instead of changing your code to make the test pass. See [Proving tests catch bugs](mutation-testing.md).
 
-## `/qa-api [spec] [base url]` (Pro for probing)
+## `/qa-api [spec] [base url]`
 
 Shows API coverage, starts a throwaway environment from your docker-compose (if you agree) or uses a local URL you give it, probes the API against its contract, reports crashes, validation gaps and contract mismatches, offers regression tests, and always removes the environment afterwards. See [API testing](api-testing.md).
 
-## `/qa-pact [pact file] [provider url]` (Pro)
+## `/qa-pact [pact file] [provider url]`
 
 Checks consumer Pact files against the provider's OpenAPI contract, says which side is likely wrong for each broken interaction, then replays the pacts against the running provider (a throwaway environment if you agree). See [Pact consumer contracts](pact.md).
 
-## `/qa-e2e [app url]` (Pro for running)
+## `/qa-e2e [app url]`
 
 Shows which routes your E2E tests visit, runs Playwright/Cypress with failure evidence, smoke-checks the running app, and offers E2E tests for important unvisited routes. See [Web UI and E2E testing](e2e-testing.md).
 
-## `/qa-bugs [api url] [e2e]` (Pro)
+## `/qa-bugs [api url] [e2e]`
 
 Finds and confirms bugs, then writes reproducible reports to `.breakwater/bugs/`, ordered by severity, with a likely cause for the top ones. See [Bug reports](bug-reports.md).
 
-## `/qa-release [base] [api url]` (Pro)
+## `/qa-release [base] [api url]`
 
 Gives the release verdict with blockers, risks and what passed, plus the next action for each blocker. See [Release sign-off](release-signoff.md).
 

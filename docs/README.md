@@ -6,10 +6,10 @@ Breakwater is a senior QA engineer for your codebase. It works inside Claude Cod
 
 | Page | What it covers |
 |---|---|
-| [Getting started](getting-started.md) | Install, activate a license, set up a workspace in five minutes |
+| [Getting started](getting-started.md) | Install and set up a workspace in five minutes |
 | [The daily workflow](workflow.md) | Setup → full QA run → change something → test only that, and what each hook does |
 | [Commands](commands.md) | `/qa`, `/qa-init`, `/qa-changed`, `/qa-tests`, `/qa-api`, `/qa-e2e`, `/qa-bugs`, `/qa-release` |
-| [Tools reference](tools.md) | Every MCP tool: what it does, inputs, free or Pro, what it executes |
+| [Tools reference](tools.md) | Every MCP tool: what it does, inputs, what it executes |
 | [Languages and coverage](languages.md) | Supported stacks, how tests are found, where coverage comes from, how to enable it |
 | [Testing only what changed](change-based-testing.md) | How changes are detected, how affected tests are chosen, diff coverage |
 | [Proving tests catch bugs](mutation-testing.md) | Test plans and mutation testing |
@@ -20,7 +20,6 @@ Breakwater is a senior QA engineer for your codebase. It works inside Claude Cod
 | [Bug reports](bug-reports.md) | Confirmed, reproducible bug reports with commands, evidence and suspects |
 | [Release sign-off](release-signoff.md) | GO / GO WITH RISKS / NO-GO with configurable rules |
 | [Configuration](configuration.md) | `.breakwater/` files, settings, environment variables, turning hooks off |
-| [Plans and licensing](licensing.md) | Free vs Pro/Team, activating and moving a key |
 | [Security and privacy](security.md) | What Breakwater reads, runs, writes and sends |
-| [Command line](cli.md) | `breakwater scan`, `mcp`, `license`, `hook` |
+| [Command line](cli.md) | `breakwater scan`, `mcp`, `hook` |
 | [Troubleshooting and FAQ](troubleshooting.md) | Common problems and answers |

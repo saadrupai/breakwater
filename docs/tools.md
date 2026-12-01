@@ -2,29 +2,29 @@
 
 All tools take paths relative to the workspace root and refuse paths outside it. "Runs code" means the tool executes your projects' own test suites. No tool edits your source or test files.
 
-| Tool | Plan | Runs code | What it does |
-|---|---|---|---|
-| `qa_scan` | Free | No | Full report: projects, frameworks, tested share, line coverage from existing reports, findings, top risks, API coverage, specs, environments, CI |
-| `qa_projects` | Free | No | Projects with stack, frameworks, test command, file counts |
-| `qa_risks` | Free | No | Riskiest files with reasons; filter by `project` and minimum `level` |
-| `qa_untested` | Free | No | Files no test reaches, per project |
-| `qa_run_tests` | Free | Yes | Runs suites (`projects` optional); pass/fail, failing tests, coverage |
-| `qa_api` | Free | No | API coverage per contract; `cases: true` lists generated test cases |
-| `qa_init` | Free | Yes (unless `run: false`) | Sets up `.breakwater/` and records the baseline |
-| `qa_changes` | Free | No | What changed and which tests it affects |
-| `qa_test_plan` | Pro | Only with `run: true` | Uncovered lines with code, functions, existing tests, where new tests go, risk |
-| `qa_mutate` | Pro | Yes | Mutation testing for one file in a temporary copy |
-| `qa_test_changes` | Pro | Yes | Runs only affected tests; diff coverage |
-| `qa_contracts` | Pro | No | Breaking contract changes, callers in other services and consumer pacts the change breaks |
-| `qa_pact` | Pro | No | Consumer Pact files checked against the provider OpenAPI contract |
-| `qa_pact_verify` | Pro | Sends HTTP to localhost | Replays consumer Pact interactions against a running local provider |
-| `qa_api_probe` | Pro | Sends HTTP to localhost | Tests a running local server against its contract |
-| `qa_env` | Pro | Starts containers | Throwaway docker-compose environments (`up` / `down`) |
-| `qa_e2e` | Free | No | Web apps, routes and which routes E2E tests visit |
-| `qa_e2e_run` | Pro | Yes (E2E suite) | Runs Playwright/Cypress; failures with screenshots and traces |
-| `qa_smoke` | Pro | GET requests to localhost | Crawls a running app for broken pages and assets |
-| `qa_bugs` | Pro | Yes | Confirms failures and writes reproducible bug reports |
-| `qa_release` | Pro | Yes | GO / GO WITH RISKS / NO-GO release sign-off |
+| Tool | Runs code | What it does |
+|---|---|---|
+| `qa_scan` | No | Full report: projects, frameworks, tested share, line coverage from existing reports, findings, top risks, API coverage, specs, environments, CI |
+| `qa_projects` | No | Projects with stack, frameworks, test command, file counts |
+| `qa_risks` | No | Riskiest files with reasons; filter by `project` and minimum `level` |
+| `qa_untested` | No | Files no test reaches, per project |
+| `qa_run_tests` | Yes | Runs suites (`projects` optional); pass/fail, failing tests, coverage |
+| `qa_api` | No | API coverage per contract; `cases: true` lists generated test cases |
+| `qa_init` | Yes (unless `run: false`) | Sets up `.breakwater/` and records the baseline |
+| `qa_changes` | No | What changed and which tests it affects |
+| `qa_test_plan` | Only with `run: true` | Uncovered lines with code, functions, existing tests, where new tests go, risk |
+| `qa_mutate` | Yes | Mutation testing for one file in a temporary copy |
+| `qa_test_changes` | Yes | Runs only affected tests; diff coverage |
+| `qa_contracts` | No | Breaking contract changes, callers in other services and consumer pacts the change breaks |
+| `qa_pact` | No | Consumer Pact files checked against the provider OpenAPI contract |
+| `qa_pact_verify` | Sends HTTP to localhost | Replays consumer Pact interactions against a running local provider |
+| `qa_api_probe` | Sends HTTP to localhost | Tests a running local server against its contract |
+| `qa_env` | Starts containers | Throwaway docker-compose environments (`up` / `down`) |
+| `qa_e2e` | No | Web apps, routes and which routes E2E tests visit |
+| `qa_e2e_run` | Yes (E2E suite) | Runs Playwright/Cypress; failures with screenshots and traces |
+| `qa_smoke` | GET requests to localhost | Crawls a running app for broken pages and assets |
+| `qa_bugs` | Yes | Confirms failures and writes reproducible bug reports |
+| `qa_release` | Yes | GO / GO WITH RISKS / NO-GO release sign-off |
 
 ## Inputs
 
