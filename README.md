@@ -1,6 +1,6 @@
 # Breakwater
 
-[![ci](https://github.com/saadrupai/breakwater/actions/workflows/ci.yml/badge.svg)](https://github.com/saadrupai/breakwater/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 A senior QA engineer for any codebase, inside Claude Code (or any MCP client). One repo, a monorepo or a whole folder of microservices, in Go, JavaScript/TypeScript, Python, Java/Kotlin, C#/.NET, Rust, PHP, Ruby, Scala, Swift, C/C++, Elixir and Dart/Flutter, with real line coverage for all of them.
 
