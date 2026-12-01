@@ -1,6 +1,6 @@
 {
   "name": "breakwater",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A senior QA for any codebase in 13 language families: risk map and real coverage, test only what changed, mutation testing, API and Pact contract checks, E2E runs, bug reports and release sign-off.",
   "homepage": "https://github.com/saadrupai/breakwater",
   "repository": "https://github.com/saadrupai/breakwater",

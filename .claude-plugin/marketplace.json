@@ -7,7 +7,7 @@
     {
       "name": "breakwater",
       "description": "A senior QA for any codebase: risk map, coverage in every language, test only what changed, mutation testing, API/Pact contracts, E2E, release sign-off.",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "author": { "name": "Saad Rupai" },
       "category": "development",
       "source": "./"
