@@ -1,6 +1,6 @@
 # Breakwater
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![M8ven Score](https://m8ven.ai/badge/mcp/saadrupai/breakwater)](https://m8ven.ai/mcp/saadrupai/breakwater?s=readme) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 A senior QA engineer for any codebase, inside Claude Code (or any MCP client). One repo, a monorepo or a whole folder of microservices, in Go, JavaScript/TypeScript, Python, Java/Kotlin, C#/.NET, Rust, PHP, Ruby, Scala, Swift, C/C++, Elixir and Dart/Flutter, with real line coverage for all of them.
 
